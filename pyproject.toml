@@ -1,0 +1,31 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "sentinel-x"
+version = "0.1.0.dev0"
+description = "Timing-aware multi-sensor tracking: OOSM handling and timing-fault isolation for automated driving."
+readme = "README.md"
+requires-python = ">=3.10"
+authors = [{ name = "Mahin" }]
+dependencies = ["numpy>=1.24"]
+
+[project.optional-dependencies]
+# Everything needed to run the tests and the linter locally (same as CI).
+dev = ["pytest>=7.4", "ruff>=0.5"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra --strict-markers"
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+
+[tool.ruff.lint]
+# E/F: pycodestyle + pyflakes, I: import order, B: bugbear, UP: modern syntax, NPY: numpy rules
+select = ["E", "F", "I", "B", "UP", "NPY"]
