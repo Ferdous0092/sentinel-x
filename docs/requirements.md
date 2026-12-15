@@ -9,7 +9,7 @@ evidence.
 | ID | Requirement | Evidence that proves it | Task | Status |
 |----|-------------|-------------------------|------|--------|
 | REQ-01 | Software-only; no physical sensor or board needed | Fresh clone + `pip install -e ".[dev]"` + `pytest` passes on Windows and Linux CI | T00, T01 | In progress |
-| REQ-02 | Correct coordinate and time conventions | Transform, sign and timestamp unit tests | T02, T08 | Open |
+| REQ-02 | Correct coordinate and time conventions | Transform, sign and timestamp unit tests | T02, T08 | In progress (timestamps: T02) |
 | REQ-03 | Delayed observations handled with bounded history | Chronological-equivalence test and a measured lag budget | T05 | Open |
 | REQ-04 | Calibrated uncertainty without oracle inputs | Held-out coverage and availability plots | T06, later C3 | Open |
 | REQ-05 | Warning reliability compared at matched operating points | Paired event-level miss vs false-warning curves | later C3 | Open |
