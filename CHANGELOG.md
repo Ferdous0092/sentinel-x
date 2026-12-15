@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased (v0.2)
+
+- T11 CARLA sensor recording: `scripts/carla_record_sensors.py` records
+  lidar, radar and camera from a 4 m roadside pole plus true car boxes;
+  `sentinel_x.carla_sensors` converts them into the rig frame;
+  `examples/view_sensor_frame.py` overlays the true boxes on the lidar points.
+
 ## v0.1.1 (2026-12-15)
 
 - T10 C5 clock-fault isolation (`sentinel_x.fault_isolation`): estimates each
