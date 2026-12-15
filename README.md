@@ -13,7 +13,8 @@ what a tracker should do about that:
 - treat **timestamp uncertainty** as part of the measurement covariance (C1),
 - tell a **timing fault** (wrong clock) apart from **sensor degradation** (more
   noise), using the fact that a clock error causes an error proportional to the
-  target's velocity and noise does not (C5).
+  target's velocity and noise does not (hypothesis H5 under C5, see
+  [ADR-0005](docs/decisions/0005-contribution-registry.md)).
 
 > Status: early development (v0.1, pure Python core). The simulator exists and is
 > tested. The filters, the comparison and the plots are not written yet, so this
@@ -89,18 +90,31 @@ src/sentinel_x/
     scenario.py           ScenarioConfig, simulate(), OOSM detection, default scenario
 tests/                    pytest suite (run in CI on Linux and Windows)
 examples/                 runnable scripts
+scripts/                  stand-alone tools (repository hygiene, machine preflight)
+docs/requirements.md      requirements, tiers and task list with acceptance criteria
+docs/decisions/           decision log (ADRs)
+environment/              environment manifest, preflight records, pinned versions
 ```
 
-## Roadmap (v0.1, December 2026)
+## Roadmap
 
-- [x] Package skeleton, CI, simulator with tests
-- [ ] Constant-velocity EKF (position and range/bearing updates)
-- [ ] OOSM handling
-- [ ] C1: timestamp-uncertainty covariance
-- [ ] C5: timing-fault vs. sensor-degradation isolation
-- [ ] Comparison against a naive EKF, with plots
+The project is built in small tasks, each with written acceptance criteria
+([docs/requirements.md](docs/requirements.md)). The research core (tier A) never
+depends on a GPU, a simulator or ROS 2.
 
-Later: CARLA scenarios (v0.2), C++ port with ROS 2 and Docker (v0.3).
+- [x] Simulator with clock and noise faults (part of T03)
+- [ ] T00 Repository foundation: decision log, requirements, hygiene check
+- [ ] T01 Machine preflight and Python environment
+- [ ] T02 Measurement schema with isolated ground truth
+- [ ] T04 Constant-velocity KF/EKF and baseline B1
+- [ ] T05 Event replay and fixed-lag OOSM (B3)
+- [ ] T06 C1: timestamp-uncertainty covariance
+- [ ] T07 Quality corruption, adaptive baseline, pilot results
+- [ ] T08 First CARLA 0.9.16 recording replayed through the core
+- [ ] T09 v0.1 release: plots, limitations, short clip
+
+Later: camera (YOLO, TensorRT), LiDAR clustering, radar DSP lab, C++ port,
+ROS 2 Jazzy, timing-fault isolation (H5).
 
 ## References
 

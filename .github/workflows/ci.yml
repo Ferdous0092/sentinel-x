@@ -16,6 +16,8 @@ jobs:
       - run: pip install ruff
       - run: ruff check .
       - run: ruff format --check .
+      - name: Repository hygiene (no raw data, weights or large files)
+        run: python scripts/check_repo_hygiene.py
 
   test:
     runs-on: ${{ matrix.os }}

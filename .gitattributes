@@ -1,0 +1,9 @@
+# Store text with LF line endings in the repository, whatever the OS.
+# Windows checkouts still get CRLF in the editor if core.autocrlf asks for it.
+* text=auto eol=lf
+
+# Never touch binary files.
+*.png binary
+*.jpg binary
+*.pdf binary
+*.npz binary
