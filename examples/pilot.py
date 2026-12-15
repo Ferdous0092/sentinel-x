@@ -61,6 +61,20 @@ TRACKERS = {
 }
 grid = [seconds_to_ns(t) for t in np.arange(1.0, 20.0, 0.01)]
 
+# Record the code version BEFORE writing any output, so the new result files
+# themselves do not make the working tree look modified.
+try:
+    commit = subprocess.run(
+        ["git", "rev-parse", "HEAD"], capture_output=True, text=True, check=True
+    ).stdout.strip()
+    dirty = bool(
+        subprocess.run(
+            ["git", "status", "--porcelain"], capture_output=True, text=True
+        ).stdout.strip()
+    )
+except (OSError, subprocess.CalledProcessError):
+    commit, dirty = "unknown", True
+
 
 def run_one(faults, seed, options):
     config = with_timestamp_jitter(default_scenario(seed=seed, faults=faults), JITTER_S, SPEED)
@@ -146,17 +160,6 @@ out_dir = Path("docs") / "results"
 out_dir.mkdir(parents=True, exist_ok=True)
 (out_dir / "t07-pilot.md").write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
 
-try:
-    commit = subprocess.run(
-        ["git", "rev-parse", "HEAD"], capture_output=True, text=True, check=True
-    ).stdout.strip()
-    dirty = bool(
-        subprocess.run(
-            ["git", "status", "--porcelain"], capture_output=True, text=True
-        ).stdout.strip()
-    )
-except (OSError, subprocess.CalledProcessError):
-    commit, dirty = "unknown", True
 manifest = {
     "script": "examples/pilot.py",
     "generated_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),

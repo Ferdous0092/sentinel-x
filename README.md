@@ -135,6 +135,14 @@ flagged only half the time. A version that weighted the median by precision
 was tried and rejected: the lidar is the most precise sensor, so it became the
 reference and the two correct sensors were blamed instead.
 
+**On real CARLA motion** (the T08 recording, cars turning and braking, 3 sensor
+seeds, `examples/carla_isolation.py`): **0 % false flags** on all three sensors
+without a fault, so manoeuvres are not mistaken for clock errors. With a +40 ms
+lidar fault, it is flagged on 44 % of updates and the error improves by only
+1 % (0.264 m to 0.261 m). The traffic is slow (mean 3.5 m/s), so 40 ms moves a
+car about 14 cm, which is close to the sensor noise: little to detect, and
+little harm done.
+
 ## Limitations (read before quoting any number)
 
 - **Sensors are synthetic, also in the CARLA run.** CARLA provides how the
@@ -154,8 +162,9 @@ reference and the two correct sensors were blamed instead.
   intervals. The pilot shows direction, not statistical significance.
 - **C5 assumes a majority of correct clocks** (needs at least three sensors)
   and one constant offset per sensor. Its threshold (5 ms, 4 standard errors)
-  was set on these same synthetic scenarios; a false-alarm rate on real data
-  is not established yet (`examples/carla_isolation.py` is the first check).
+  was set on these same synthetic scenarios. The only real-motion check is
+  one 30 s CARLA recording (no false flags), which is far too little to
+  state a false-alarm rate.
 - **Not new methods.** Fixed-lag OOSM handling (Bar-Shalom 2002), timestamp
   uncertainty in the covariance (Veibäck et al. 2018) and innovation-based noise
   adaptation (Mehra 1970) are established. This project is an engineering study
