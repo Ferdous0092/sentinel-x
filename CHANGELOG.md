@@ -6,6 +6,12 @@
   lidar, radar and camera from a 4 m roadside pole plus true car boxes;
   `sentinel_x.carla_sensors` converts them into the rig frame;
   `examples/view_sensor_frame.py` overlays the true boxes on the lidar points.
+- T12 lidar car detection (`sentinel_x.lidar_detection`): height and range
+  filter, optional background removal learned from an empty-street
+  recording (`--vehicles 0`), grid clustering, PCA box fit with car-size
+  limits;
+  `examples/lidar_detections.py` measures recall, precision and position
+  error against the true boxes.
 
 ## v0.1.1 (2026-12-15)
 
