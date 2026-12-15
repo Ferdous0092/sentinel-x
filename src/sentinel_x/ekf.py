@@ -1,0 +1,238 @@
+"""Constant-velocity Extended Kalman Filter and the B1 baseline tracker (T04).
+
+The filter keeps a Gaussian belief about one target: a mean ``x`` (4,) =
+[px, py, vx, vy] and a covariance ``P`` (4, 4). Two steps repeat:
+
+* predict: move the belief forward in time with the motion model.
+  Uncertainty grows.
+* update: correct the belief with a measurement. Uncertainty shrinks.
+
+``predict`` and ``update`` are the heart of the project. They are written by
+hand on purpose (no filter library), so every line can be explained.
+
+The tracker at the bottom (:class:`B1Tracker`) is baseline B1: it processes
+events in arrival order and DROPS any event whose timestamp is older than
+the filter's current time (an out-of-sequence measurement, OOSM). T05
+replaces the dropping with proper OOSM handling and compares the two.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterable, Mapping
+from dataclasses import dataclass, field
+
+import numpy as np
+
+from sentinel_x.events import MeasurementEvent, TruthRecord, ns_to_seconds
+from sentinel_x.measurement_models import measure, wrap_angle
+from sentinel_x.motion_models import STATE_DIM, cv_process_noise, cv_transition_matrix
+
+# ---------------------------------------------------------------------------
+# The two Kalman steps
+# ---------------------------------------------------------------------------
+
+
+def predict(x: np.ndarray, P: np.ndarray, dt: float, q: float) -> tuple[np.ndarray, np.ndarray]:
+    """Kalman prediction over ``dt`` seconds with the constant-velocity model.
+
+        x_pred = F x
+        P_pred = F P F^T + Q
+
+    Returns new arrays; the inputs are not modified.
+    """
+    F = cv_transition_matrix(dt)
+    Q = cv_process_noise(dt, q)
+    x_pred = F @ x
+    P_pred = F @ P @ F.T + Q
+    return x_pred, P_pred
+
+
+def update(
+    x: np.ndarray,
+    P: np.ndarray,
+    z: np.ndarray,
+    z_pred: np.ndarray,
+    H: np.ndarray,
+    R: np.ndarray,
+    angle_index: int | None = None,
+) -> tuple[np.ndarray, np.ndarray, float]:
+    """Kalman (EKF) update with one measurement.
+
+        y = z - z_pred                (innovation; wrap the angle if any)
+        S = H P H^T + R               (innovation covariance)
+        K = P H^T S^-1                (Kalman gain)
+        x_new = x + K y
+        P_new = (I - K H) P (I - K H)^T + K R K^T     (Joseph form)
+        nis = y^T S^-1 y              (normalised innovation squared)
+
+    Args:
+        z_pred: h(x), the measurement the filter expects.
+        H: Jacobian of h at x (for a linear sensor, just the H matrix).
+        angle_index: index of an angle component in z (bearing), or None.
+
+    Returns (x_new, P_new, nis). The inputs are not modified.
+    """
+    y = np.asarray(z, dtype=float) - z_pred
+    if angle_index is not None:
+        y[angle_index] = wrap_angle(y[angle_index])
+    S = H @ P @ H.T + R
+    S_inv = np.linalg.inv(S)
+    K = P @ H.T @ S_inv
+    x_new = x + K @ y
+    I_KH = np.eye(len(x)) - K @ H
+    P_new = I_KH @ P @ I_KH.T + K @ R @ K.T
+    nis = float(y @ S_inv @ y)
+    return x_new, P_new, nis
+
+
+# ---------------------------------------------------------------------------
+# Measurement Jacobians (provided)
+# ---------------------------------------------------------------------------
+
+
+def measurement_jacobian(model: str, x: np.ndarray, sensor_pos: np.ndarray) -> np.ndarray:
+    """H = dh/dx at ``x``, shape (2, 4).
+
+    position:       z = [px, py]                 -> H picks px and py.
+    range_bearing:  z = [r, atan2(dy, dx)]       with dx = px - sx, dy = py - sy
+        dr/dpx = dx / r        dr/dpy = dy / r
+        db/dpx = -dy / r^2     db/dpy = dx / r^2
+    Velocities do not enter either measurement, so their columns are zero.
+    """
+    H = np.zeros((2, STATE_DIM))
+    if model == "position":
+        H[0, 0] = 1.0
+        H[1, 1] = 1.0
+        return H
+    if model == "range_bearing":
+        dx = x[0] - sensor_pos[0]
+        dy = x[1] - sensor_pos[1]
+        r2 = dx * dx + dy * dy
+        if r2 < 1e-12:
+            raise ValueError("target is on top of the sensor; bearing undefined")
+        r = np.sqrt(r2)
+        H[0, 0], H[0, 1] = dx / r, dy / r
+        H[1, 0], H[1, 1] = -dy / r2, dx / r2
+        return H
+    raise ValueError(f"unknown measurement model {model!r}")
+
+
+# ---------------------------------------------------------------------------
+# Baseline tracker B1 (provided)
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class SensorSpec:
+    """What the tracker knows about a sensor: its configuration, not truth."""
+
+    model: str
+    position: tuple[float, float]
+    noise_std: tuple[float, ...]
+
+    @property
+    def R(self) -> np.ndarray:
+        return np.diag(np.square(self.noise_std))
+
+
+@dataclass
+class TrackPoint:
+    """The filter's belief right after one update."""
+
+    t_ns: int
+    x: np.ndarray
+    P: np.ndarray
+    nis: float
+    event_key: tuple[str, int]
+
+
+@dataclass
+class Track:
+    target_id: int
+    t_ns: int
+    x: np.ndarray
+    P: np.ndarray
+    history: list[TrackPoint] = field(default_factory=list)
+
+
+@dataclass
+class B1Stats:
+    updates: int = 0
+    dropped_oosm: int = 0
+    waiting_for_init: int = 0
+
+
+class B1Tracker:
+    """Baseline B1: one CV-EKF per target, arrival order, OOSMs dropped.
+
+    Association is ORACLE: the target of each event is read from the truth
+    record (ADR-0003). This is labelled, and reported results must say so.
+    """
+
+    oracle_association = True
+
+    def __init__(
+        self,
+        sensors: Mapping[str, SensorSpec],
+        q: float,
+        init_velocity_std: float = 10.0,
+    ) -> None:
+        if q < 0:
+            raise ValueError("q must be >= 0")
+        self.sensors = dict(sensors)
+        self.q = q
+        self.init_velocity_std = init_velocity_std
+        self.tracks: dict[int, Track] = {}
+        self.stats = B1Stats()
+
+    def process(self, event: MeasurementEvent, truth: TruthRecord) -> None:
+        if not isinstance(event, MeasurementEvent):
+            raise TypeError("the tracker accepts MeasurementEvent only")
+        spec = self.sensors[event.sensor_id]
+        tid = truth.target_id  # oracle association
+        track = self.tracks.get(tid)
+
+        if track is None:
+            # Start a track from the first position measurement: we know
+            # where the target is, but not how fast it moves.
+            if spec.model != "position":
+                self.stats.waiting_for_init += 1
+                return
+            P0 = np.diag([*np.square(spec.noise_std), *[self.init_velocity_std**2] * 2])
+            self.tracks[tid] = Track(tid, event.capture_time_ns, np.array([*event.z, 0.0, 0.0]), P0)
+            return
+
+        if event.capture_time_ns < track.t_ns:
+            self.stats.dropped_oosm += 1
+            return
+
+        dt = ns_to_seconds(event.capture_time_ns - track.t_ns)
+        x, P = predict(track.x, track.P, dt, self.q)
+        sensor_pos = np.asarray(spec.position, dtype=float)
+        z_pred = measure(spec.model, x, sensor_pos)
+        H = measurement_jacobian(spec.model, x, sensor_pos)
+        angle = 1 if spec.model == "range_bearing" else None
+        x, P, nis = update(x, P, event.z_array, z_pred, H, spec.R, angle_index=angle)
+
+        track.x, track.P, track.t_ns = x, P, event.capture_time_ns
+        track.history.append(TrackPoint(event.capture_time_ns, x, P, nis, event.key))
+        self.stats.updates += 1
+
+    def run(
+        self, events: Iterable[MeasurementEvent], truth: Mapping[tuple[str, int], TruthRecord]
+    ) -> B1Tracker:
+        for e in events:
+            self.process(e, truth[e.key])
+        return self
+
+
+def sensor_specs_from_config(sensors: Iterable[object]) -> dict[str, SensorSpec]:
+    """Build tracker sensor specs from simulator ``SensorConfig`` objects.
+
+    Only the declared configuration is copied (model, mounting position,
+    datasheet noise). Faults and true values stay in the simulator.
+    """
+    return {
+        s.sensor_id: SensorSpec(s.model, tuple(s.position), tuple(s.noise_std))  # type: ignore[attr-defined]
+        for s in sensors
+    }
