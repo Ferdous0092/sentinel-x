@@ -1,0 +1,10 @@
+# Exact versions of a working SENTINEL-X py312 venv, written by scripts/freeze_env.py.
+# Install with: python -m pip install -e ".[dev]" -c environment/constraints-py312.txt
+colorama==0.4.6
+iniconfig==2.3.1
+numpy==2.5.5
+packaging==26.4
+pluggy==1.7.0
+Pygments==2.21.0
+pytest==9.2.0
+ruff==0.17.7

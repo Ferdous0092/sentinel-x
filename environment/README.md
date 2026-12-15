@@ -8,27 +8,32 @@ a passing run, committed next to this file.
 
 | Item | Value | Source |
 |------|-------|--------|
-| OS | _fill from preflight_ | `preflight/*.json` |
-| CPU | _fill from preflight_ | |
-| RAM total | _fill from preflight_ | |
-| Disk free on the repo drive | _fill from preflight_ | |
-| GPU, VRAM | _fill from preflight_ | |
-| NVIDIA driver, CUDA (driver API) | _fill from preflight_ | |
+| OS | Windows 11, build 26300 | `preflight/*.json` |
+| CPU | Intel Core Ultra 7 255HX, 20 logical cores | |
+| RAM total | 31.4 GiB | |
+| Disk free on the repo drive | 563.3 GiB of 951.5 GiB | |
+| GPU, VRAM | NVIDIA GeForce RTX 5060 Laptop GPU, 8151 MiB (compute capability 12.0) | |
+| NVIDIA driver, CUDA (driver API) | 617.71, CUDA 13.4 | |
 
 ## Toolchain
 
 | Component | Version / pin | Needed from | Status |
 |-----------|---------------|-------------|--------|
-| Python | 3.12.x, 64-bit, venv in `.venv/` | T01 | Planned (ADR-0006) |
-| numpy, pytest, ruff | exact pins in `constraints-py312.txt` | T01 | Planned (ADR-0007) |
-| Git | any recent 2.x | T00 | Planned |
-| NVIDIA driver | R570 or newer (Blackwell) | T01 check, used from T08 | Planned |
-| CUDA (driver API) | 12.8 or newer | T01 check, used from T08 | Planned |
+| Python | 3.12.x, 64-bit, venv in `.venv/` | T01 | Verified (T01): 3.12.10 |
+| numpy, pytest, ruff | exact pins in `constraints-py312.txt` | T01 | Verified (T01): numpy 2.5.5, pytest 9.2.0, ruff 0.17.7 |
+| Git | any recent 2.x | T00 | Verified (T01): 2.55.0 |
+| NVIDIA driver | R570 or newer (Blackwell) | T01 check, used from T08 | Verified (T01): 617.71 |
+| CUDA (driver API) | 12.8 or newer | T01 check, used from T08 | Verified (T01): 13.4 |
 | CARLA server + client | 0.9.16 + `carla==0.9.16` (not 1.0, see ADR-0006) | T08 | Planned |
 | PyTorch | build for CUDA 12.8 or newer | camera task | Planned |
 | TensorRT | 10.8 or newer | optimisation task | Planned |
 | ROS 2 | Jazzy (Ubuntu 24.04, Python 3.12) | ROS 2 task | Planned |
 | C++ toolchain | CMake, Eigen, GoogleTest, MSVC or GCC | C++ port | Planned |
+
+## Open items
+
+- Windows long paths are disabled (preflight WARN). Not needed yet; enable
+  before CARLA or ROS 2 work if a path error appears.
 
 ## Records
 

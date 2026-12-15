@@ -1,0 +1,149 @@
+{
+  "schema_version": 1,
+  "created_utc": "2026-12-15T14:30:55Z",
+  "tool": "scripts/preflight.py",
+  "os": {
+    "system": "Windows",
+    "release": "11",
+    "version": "10.0.26300",
+    "machine": "AMD64",
+    "windows_build": 26300,
+    "edition": "Core",
+    "name": "Windows 11 (build 26300)"
+  },
+  "cpu": {
+    "model": "Intel(R) Core(TM) Ultra 7 255HX",
+    "logical_cores": 20
+  },
+  "memory": {
+    "total_gib": 31.4,
+    "available_gib": 20.9
+  },
+  "disk": {
+    "checked": "drive holding the repository (C:\\)",
+    "total_gib": 951.5,
+    "free_gib": 563.3
+  },
+  "python": {
+    "version": "3.12.10",
+    "version_info": [
+      3,
+      12,
+      10
+    ],
+    "implementation": "CPython",
+    "bits": 64,
+    "in_virtualenv": true,
+    "pip": "26.3.1",
+    "packages": {
+      "numpy": "2.5.5",
+      "pytest": "9.2.0",
+      "ruff": "0.17.7",
+      "sentinel-x": "0.1.0.dev0",
+      "carla": null,
+      "torch": null
+    }
+  },
+  "git": {
+    "available": true,
+    "version": "git version 2.55.0.windows.5",
+    "commit": "418033f",
+    "dirty": true
+  },
+  "gpu": {
+    "available": true,
+    "gpus": [
+      {
+        "name": "NVIDIA GeForce RTX 5060 Laptop GPU",
+        "driver_version": "617.71",
+        "memory.total": 8151,
+        "memory.used": 1820,
+        "temperature.gpu": 44,
+        "power.draw": 11.54,
+        "pstate": "P2",
+        "compute_cap": "12.0"
+      }
+    ],
+    "cuda_driver_api": "13.4"
+  },
+  "wsl": {
+    "available": true,
+    "distros": [
+      {
+        "name": "Ubuntu",
+        "state": "Stopped",
+        "version": 2,
+        "default": true
+      }
+    ]
+  },
+  "windows_long_paths": false,
+  "torch": null,
+  "checks": [
+    {
+      "name": "os",
+      "status": "INFO",
+      "detail": "Windows 11 (build 26300)"
+    },
+    {
+      "name": "python_version",
+      "status": "PASS",
+      "detail": "3.12.10: recommended version"
+    },
+    {
+      "name": "python_64bit",
+      "status": "PASS",
+      "detail": "64-bit interpreter"
+    },
+    {
+      "name": "virtualenv",
+      "status": "PASS",
+      "detail": "running inside a venv"
+    },
+    {
+      "name": "ram",
+      "status": "PASS",
+      "detail": "31.4 GiB total (need 16)"
+    },
+    {
+      "name": "disk_free",
+      "status": "PASS",
+      "detail": "563.3 GiB free (want 100)"
+    },
+    {
+      "name": "git",
+      "status": "PASS",
+      "detail": "git version 2.55.0.windows.5"
+    },
+    {
+      "name": "nvidia_gpu",
+      "status": "PASS",
+      "detail": "NVIDIA GeForce RTX 5060 Laptop GPU, compute capability 12.0"
+    },
+    {
+      "name": "nvidia_driver",
+      "status": "PASS",
+      "detail": "617.71 (need R570+ for RTX 50)"
+    },
+    {
+      "name": "cuda_driver_api",
+      "status": "PASS",
+      "detail": "driver supports CUDA 13.4 (need 12.8+)"
+    },
+    {
+      "name": "vram",
+      "status": "PASS",
+      "detail": "8151 MiB"
+    },
+    {
+      "name": "windows_long_paths",
+      "status": "WARN",
+      "detail": "disabled; enable before ROS 2 or C++ builds"
+    },
+    {
+      "name": "wsl",
+      "status": "INFO",
+      "detail": "distributions: Ubuntu (WSL2)"
+    }
+  ]
+}
