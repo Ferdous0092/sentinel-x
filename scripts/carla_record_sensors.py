@@ -65,7 +65,12 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p.add_argument("--port", type=int, default=2000)
     p.add_argument("--tm-port", type=int, default=8000, help="Traffic Manager port")
     p.add_argument("--seed", type=int, default=1)
-    p.add_argument("--vehicles", type=int, default=30)
+    p.add_argument(
+        "--vehicles",
+        type=int,
+        default=30,
+        help="number of cars; 0 records the empty street (lidar background, T12)",
+    )
     p.add_argument("--rig", type=int, default=0, help="index of the spawn point used as the pole")
     p.add_argument("--height", type=float, default=4.0, help="sensor height above the road (m)")
     p.add_argument("--yaw", type=float, default=0.0, help="extra yaw of camera/radar (deg)")
@@ -186,16 +191,16 @@ def main(argv: list[str] | None = None) -> int:
                     carla.command.SetAutopilot(carla.command.FutureActor, True, tm.get_port())
                 )
             )
-        for response in client.apply_batch_sync(batch, True):
+        for response in client.apply_batch_sync(batch, True) if batch else []:
             if not response.error:
                 actor_ids.append(response.actor_id)
         print(
             f"spawned {len(actor_ids)} of {args.vehicles} vehicles and 3 sensors at rig "
             f"{args.rig} ({rig.x:.1f}, {rig.y:.1f}), {args.height:.1f} m up, facing {look:.0f} deg"
         )
-        if not actor_ids:
+        if args.vehicles > 0 and not actor_ids:
             raise RuntimeError("no vehicle could be spawned")
-        actors = {a.id: a for a in world.get_actors(actor_ids)}
+        actors = {a.id: a for a in world.get_actors(actor_ids)} if actor_ids else {}
 
         for _ in range(round(args.warmup / args.dt)):
             frame = world.tick()
