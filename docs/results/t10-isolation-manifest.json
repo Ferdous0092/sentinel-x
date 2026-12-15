@@ -1,0 +1,64 @@
+{
+  "script": "examples/isolate_faults.py",
+  "generated_utc": "2026-12-15T16:55:39Z",
+  "git_commit": "84db630413c9d6f613b8c689d2e8c55fff9f6f6e",
+  "git_dirty": false,
+  "sentinel_x": "0.1.1",
+  "python": "3.12.10",
+  "numpy": "2.5.5",
+  "platform": "Windows",
+  "seeds": [
+    1,
+    2,
+    3,
+    4,
+    5
+  ],
+  "settings": {
+    "q": 0.2,
+    "lag_ms": 150,
+    "jitter_s": 0.02,
+    "speed_factor": 2.0,
+    "fault_window_s": [
+      5.0,
+      15.0
+    ],
+    "settle_s": 1.0
+  },
+  "scenarios": {
+    "clean": [],
+    "camera noise x4": [
+      "NoiseDegradationFault(sensor_id='camera', t_start=5.0, t_end=15.0, noise_scale=4.0)"
+    ],
+    "lidar clock +40 ms": [
+      "ClockOffsetFault(sensor_id='lidar', t_start=5.0, t_end=15.0, offset=0.04, drift_rate=0.0)"
+    ],
+    "lidar clock -40 ms": [
+      "ClockOffsetFault(sensor_id='lidar', t_start=5.0, t_end=15.0, offset=-0.04, drift_rate=0.0)"
+    ],
+    "lidar drift 0 to 50 ms": [
+      "ClockOffsetFault(sensor_id='lidar', t_start=5.0, t_end=15.0, offset=0.0, drift_rate=0.005)"
+    ],
+    "radar clock +40 ms": [
+      "ClockOffsetFault(sensor_id='radar', t_start=5.0, t_end=15.0, offset=0.04, drift_rate=0.0)"
+    ],
+    "camera clock +40 ms": [
+      "ClockOffsetFault(sensor_id='camera', t_start=5.0, t_end=15.0, offset=0.04, drift_rate=0.0)"
+    ],
+    "camera noise + lidar clock": [
+      "NoiseDegradationFault(sensor_id='camera', t_start=5.0, t_end=15.0, noise_scale=4.0)",
+      "ClockOffsetFault(sensor_id='lidar', t_start=5.0, t_end=15.0, offset=0.04, drift_rate=0.0)"
+    ]
+  },
+  "trackers": {
+    "B3+C1+B2": {
+      "timestamp_cov": true,
+      "adaptive_r": true
+    },
+    "B3+C1+B2+C5": {
+      "timestamp_cov": true,
+      "adaptive_r": true,
+      "isolate_timing": true
+    }
+  }
+}

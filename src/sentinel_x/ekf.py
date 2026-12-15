@@ -1,5 +1,8 @@
 """Constant-velocity Extended Kalman Filter and the B1 baseline tracker (T04).
 
+Options added later: C1 timestamp covariance (T06), B2 adaptive noise (T07),
+C5 clock-fault isolation (T10, see :mod:`sentinel_x.fault_isolation`).
+
 The filter keeps a Gaussian belief about one target: a mean ``x`` (4,) =
 [px, py, vx, vy] and a covariance ``P`` (4, 4). Two steps repeat:
 
@@ -24,6 +27,7 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from sentinel_x.events import MeasurementEvent, TruthRecord, ns_to_seconds
+from sentinel_x.fault_isolation import ClockIsolator, timing_direction
 from sentinel_x.measurement_models import measure, wrap_angle
 from sentinel_x.motion_models import STATE_DIM, cv_process_noise, cv_transition_matrix
 
@@ -216,6 +220,8 @@ class B1Tracker:
         r_scale: float = 1.0,
         adaptive_r: bool = False,
         adapt_rate: float = 0.05,
+        isolate_timing: bool = False,
+        clock_options: Mapping[str, float] | None = None,
     ) -> None:
         """
         Args:
@@ -227,6 +233,12 @@ class B1Tracker:
             adaptive_r: Baseline B2 (T07). Learn a noise multiplier per sensor
                 from its innovations, see :meth:`_adapt`.
             adapt_rate: How fast B2 follows changes (0..1, per update).
+            isolate_timing: C5 (T10). Estimate each sensor's clock offset
+                from its innovations (:class:`ClockIsolator`). Once a sensor
+                is flagged, its measurements are shifted back by the
+                estimated offset before the update, and B2 only sees what is
+                left: real noise.
+            clock_options: Keyword arguments for :class:`ClockIsolator`.
         """
         if q < 0:
             raise ValueError("q must be >= 0")
@@ -245,6 +257,11 @@ class B1Tracker:
         self.noise_scale: dict[str, float] = {sid: 1.0 for sid in self.sensors}
         #: (time_ns, sensor_id, multiplier) after every B2 step, for plots.
         self.noise_scale_log: list[tuple[int, str, float]] = []
+        self.isolate_timing = isolate_timing
+        #: C5's clock-offset estimates.
+        self.clock = ClockIsolator(tuple(self.sensors), **(clock_options or {}))
+        #: (time_ns, sensor_id, delta_s, std_s, flagged) after every C5 step.
+        self.clock_log: list[tuple[int, str, float, float, bool]] = []
         self.tracks: dict[int, Track] = {}
         self.stats = B1Stats()
 
@@ -282,19 +299,57 @@ class B1Tracker:
         R_model = self.r_scale * spec.R
         if self.timestamp_cov:
             R_model = R_model + timestamp_covariance(H, x, event.timestamp_std_ns)
+        z = event.z_array
+        if self.isolate_timing:
+            z, R_model = self._isolate(event, x, P, z_pred, H, R_model, angle)
         R = self.noise_scale[event.sensor_id] * R_model if self.adaptive_r else R_model
         if self.adaptive_r:
-            self._adapt(event, x, P, z_pred, H, R_model, angle)
-        x, P, nis = update(x, P, event.z_array, z_pred, H, R, angle_index=angle)
+            self._adapt(event, z, x, P, z_pred, H, R_model, angle)
+        x, P, nis = update(x, P, z, z_pred, H, R, angle_index=angle)
 
         track.x, track.P, track.t_ns = x, P, event.capture_time_ns
         available = event.arrival_time_ns if now_ns is None else now_ns
         track.history.append(TrackPoint(event.capture_time_ns, x, P, nis, event.key, available))
         self.stats.updates += 1
 
+    def _isolate(
+        self,
+        event: MeasurementEvent,
+        x_pred: np.ndarray,
+        P_pred: np.ndarray,
+        z_pred: np.ndarray,
+        H: np.ndarray,
+        R_model: np.ndarray,
+        angle: int | None,
+    ) -> tuple[np.ndarray, np.ndarray]:
+        """C5: estimate this sensor's clock offset and, if flagged, undo it.
+
+        The decision uses the estimate from BEFORE this measurement, then the
+        measurement is added to the estimate (same rule as B2). Correction:
+        z + J * delta moves the measurement to where the target was at the
+        stamped time; R grows by std(delta)^2 J J^T because delta is itself
+        only an estimate (the same idea as C1).
+        """
+        sid = event.sensor_id
+        J = timing_direction(H, x_pred)
+        z = event.z_array
+        if self.clock.clock_fault(sid):
+            delta, std = self.clock.offset(sid)
+            z = z + J * delta
+            R_model = R_model + std**2 * np.outer(J, J)
+        y = event.z_array - z_pred
+        if angle is not None:
+            y[angle] = wrap_angle(y[angle])
+        scale = self.noise_scale[sid] if self.adaptive_r else 1.0
+        self.clock.update(sid, y, J, H @ P_pred @ H.T + scale * R_model)
+        delta, std = self.clock.offset(sid)
+        self.clock_log.append((event.capture_time_ns, sid, delta, std, self.clock.clock_fault(sid)))
+        return z, R_model
+
     def _adapt(
         self,
         event: MeasurementEvent,
+        z: np.ndarray,
         x_pred: np.ndarray,
         P_pred: np.ndarray,
         z_pred: np.ndarray,
@@ -316,9 +371,11 @@ class B1Tracker:
 
         Known weakness, on purpose: B2 cannot tell WHY innovations are large.
         A wrong clock also makes them large, and B2 will then wrongly call
-        the sensor noisy. Separating the two is hypothesis H5 (C5).
+        the sensor noisy. Separating the two is hypothesis H5: with
+        ``isolate_timing`` (C5, T10), ``z`` arrives here already corrected
+        for an estimated clock offset, so B2 only sees what is left.
         """
-        y = event.z_array - z_pred
+        y = z - z_pred
         if angle is not None:
             y[angle] = wrap_angle(y[angle])
         R_inv = np.linalg.inv(R_model)

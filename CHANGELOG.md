@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.1.1 (2026-12-15)
+
+- T10 C5 clock-fault isolation (`sentinel_x.fault_isolation`): estimates each
+  sensor's clock offset from innovations along the target's velocity,
+  compares it with the median of all sensors, flags and corrects the faulty
+  one. Detects 92 to 98 % of 40 ms clock faults with no false flags on clean
+  or noise-degraded data; 3 to 11 % lower error than B3+C1+B2 under clock
+  faults. Weak on slow drift and on combined faults (see README).
+- `examples/isolate_faults.py` writes `docs/results/t10-isolation.md` with a
+  run manifest; `examples/carla_isolation.py` checks false alarms on CARLA
+  motion.
+
 ## v0.1.0 (2026-12-15)
 
 First release: a tested Python core for timing-aware tracking, a synthetic
