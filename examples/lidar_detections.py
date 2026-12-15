@@ -26,6 +26,7 @@ Saves results/lidar_detections.png.
 """
 
 import sys
+from dataclasses import replace
 from pathlib import Path
 
 import matplotlib.pyplot as plt
@@ -33,12 +34,22 @@ import numpy as np
 from matplotlib.patches import Polygon
 
 from sentinel_x.carla_sensors import SensorRun, TruthBox
-from sentinel_x.lidar_detection import LidarBackground, LidarDetectorConfig, detect_cars
+from sentinel_x.lidar_detection import (
+    LidarBackground,
+    LidarDetectorConfig,
+    detect_cars,
+    estimate_ground_z,
+)
 
 if len(sys.argv) < 2:
     sys.exit("usage: python examples/lidar_detections.py data/carla/<run> [data/carla/<empty run>]")
 run = SensorRun(sys.argv[1])
 config = LidarDetectorConfig()
+empty = SensorRun(sys.argv[2]) if len(sys.argv) > 2 else None
+if empty is not None:
+    # all heights are measured from the road, found in the empty recording (T13b)
+    empty_frames = [empty.lidar_points(empty.frame(k)) for k in range(0, len(empty), 2)]
+    config = replace(config, ground_z=estimate_ground_z(empty_frames))
 GATE = 3.0
 BANDS = ((0, 15), (15, 30), (30, 60))
 SHOW = len(run) // 2 - (len(run) // 2) % 2
@@ -80,7 +91,8 @@ def evaluate(background):
         dets = detect_cars(pts, config, background)
         boxes = [b for b in run.truth(frame.t_s) if np.hypot(b.x, b.y) <= config.r_max]
         centres = np.array([b.corners().mean(axis=0) for b in boxes]).reshape(-1, 2)
-        useful = pts[(pts[:, 2] >= config.z_min) & (pts[:, 2] <= config.z_max)]
+        z = pts[:, 2] - config.ground_z
+        useful = pts[(z >= config.z_min) & (z <= config.z_max)]
         visible = np.array([inside(useful[:, :2], b).sum() >= 5 for b in boxes], dtype=bool)
         pairs = match(dets, centres)
         hit = np.zeros(len(boxes), dtype=bool)
@@ -137,11 +149,8 @@ print(
 )
 n, e, shown = evaluate(None)
 report("without background removal", n, e)
-if len(sys.argv) > 2:
-    empty = SensorRun(sys.argv[2])
-    background = LidarBackground.build(
-        (empty.lidar_points(empty.frame(k)) for k in range(0, len(empty), 2)), config
-    )
+if empty is not None:
+    background = LidarBackground.build(iter(empty_frames), config)
     print(f"\nbackground: {len(background)} grid squares from {empty.folder.as_posix()}")
     n, e, shown = evaluate(background)
     report("with background removal", n, e)

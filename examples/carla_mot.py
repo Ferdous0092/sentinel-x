@@ -20,22 +20,28 @@ Saves results/carla_mot.png.
 """
 
 import sys
+from dataclasses import replace
 from pathlib import Path
 
 import matplotlib.pyplot as plt
 import numpy as np
 
 from sentinel_x.carla_sensors import SensorRun
-from sentinel_x.lidar_detection import LidarBackground, LidarDetectorConfig, detect_cars
+from sentinel_x.lidar_detection import (
+    LidarBackground,
+    LidarDetectorConfig,
+    detect_cars,
+    estimate_ground_z,
+)
 from sentinel_x.mot import ClearMot, MotConfig, MultiTargetTracker
 
 if len(sys.argv) < 3:
     sys.exit("usage: python examples/carla_mot.py data/carla/<run> data/carla/<empty run>")
 run, empty = SensorRun(sys.argv[1]), SensorRun(sys.argv[2])
-det_config = LidarDetectorConfig()
-background = LidarBackground.build(
-    (empty.lidar_points(empty.frame(k)) for k in range(0, len(empty), 2)), det_config
-)
+empty_frames = [empty.lidar_points(empty.frame(k)) for k in range(0, len(empty), 2)]
+# all heights are measured from the road, found in the empty recording (T13b)
+det_config = replace(LidarDetectorConfig(), ground_z=estimate_ground_z(empty_frames))
+background = LidarBackground.build(iter(empty_frames), det_config)
 tracker = MultiTargetTracker(MotConfig())
 track_metrics, det_metrics = ClearMot(), ClearMot()
 visible_total = visible_tracked = visible_detected = 0
@@ -62,7 +68,8 @@ for k in range(0, len(run), 2):
     centres = [b.corners().mean(axis=0) for b in boxes]
     for i, c in zip(ids, centres, strict=True):
         truth_paths.setdefault(i, []).append(c)
-    useful = pts[(pts[:, 2] >= det_config.z_min) & (pts[:, 2] <= det_config.z_max)]
+    z = pts[:, 2] - det_config.ground_z
+    useful = pts[(z >= det_config.z_min) & (z <= det_config.z_max)]
     visible = {b.actor_id for b in boxes if inside(useful[:, :2], b).sum() >= 5}
 
     tracked = track_metrics.update(
@@ -81,6 +88,7 @@ frames = len(range(0, len(run), 2))
 m, d = track_metrics, det_metrics
 confirmed_tracks = [t for t in tracker.all_tracks if t.confirmed]
 print(f"run: {run.folder.as_posix()}, {frames} lidar frames at 10 Hz, background removed")
+print(f"road height in the rig frame: {det_config.ground_z:+.2f} m")
 print(f"true cars within 60 m: {m.gt} car-frames, {len(truth_paths)} different cars")
 print()
 print("                          detector alone    tracker")

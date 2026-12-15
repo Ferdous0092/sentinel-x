@@ -3,8 +3,10 @@
 A classic, explainable pipeline with no learning, numpy only:
 
 1. **Height filter.** Keep points between ``z_min`` and ``z_max`` above the
-   road (rig frame). That removes the road surface and most of the tops of
-   buildings and trees.
+   road. That removes the road surface and most of the tops of buildings
+   and trees. "Above the road" means above ``ground_z``, the road height in
+   the rig frame; :func:`estimate_ground_z` measures it from an empty-street
+   recording (on Town10 the rig origin is 0.6 m above the road).
 2. **Range filter.** Keep points between ``r_min`` and ``r_max`` metres.
 3. **Grid clustering.** Drop the points into a bird's-eye grid of ``cell``
    metre squares. Occupied squares that touch (also diagonally) form one
@@ -38,12 +40,16 @@ class LidarDetectorConfig:
     z_max: float = 2.5
     r_min: float = 2.0
     r_max: float = 60.0
-    cell: float = 0.5
-    min_points: int = 5
+    cell: float = 0.75  # T13b: 0.5 split cars into pieces (chosen on dev runs 1, 4, 5)
+    min_points: int = 3  # T13b (was 5); helps only together with the ground fix
     min_length: float = 1.0
-    max_length: float = 7.5
+    max_length: float = 14.0  # T13b: buses and trucks are up to ~12 m (was 7.5)
     max_width: float = 3.2
     min_height: float = 0.8  # tallest point of the object above the road
+    ground_z: float = 0.0  # road height in the rig frame; all heights are measured from it
+    # grid square size of the background mask; None = same as ``cell``. A fine
+    # mask removes less of a car parked next to a wall.
+    background_cell: float | None = None
 
 
 @dataclass(frozen=True)
@@ -98,17 +104,18 @@ class LidarBackground:
     ) -> LidarBackground:
         """``frames``: iterable of (N, 3) rig-frame point clouds of the empty street."""
         c = config or LidarDetectorConfig()
+        cell = c.background_cell or c.cell
         counts: dict[int, int] = {}
         n = 0
         for pts in frames:
             n += 1
-            for key in np.unique(cell_keys(_band(pts, c)[:, :2], c.cell)):
+            for key in np.unique(cell_keys(_band(pts, c)[:, :2], cell)):
                 counts[int(key)] = counts.get(int(key), 0) + 1
         if n == 0:
             raise ValueError("no frames to build a background from")
         static = np.array([k for k, v in counts.items() if v >= min_share * n], dtype=np.int64)
         grown = [static] + [static + off for off in _neighbour_offsets(full=True)]
-        return cls(np.concatenate(grown), c.cell)
+        return cls(np.concatenate(grown), cell)
 
     def __len__(self) -> int:
         return len(self.keys)
@@ -122,11 +129,32 @@ class LidarBackground:
         return self.keys[pos] == keys
 
 
+def estimate_ground_z(frames, r_min: float = 6.0, r_max: float = 20.0) -> float:
+    """Road height in the rig frame, from point clouds of the EMPTY street.
+
+    Per frame: the 5th percentile of z of the points between ``r_min`` and
+    ``r_max`` metres (mostly road, so the low end of z is the road itself);
+    then the median over frames. Too close, the lidar sees nothing (blind
+    zone under the pole); too far, the road is hit at a grazing angle.
+    """
+    lows = []
+    for pts in frames:
+        pts = np.asarray(pts, dtype=float).reshape(-1, 3)
+        r = np.hypot(pts[:, 0], pts[:, 1])
+        z = pts[(r >= r_min) & (r <= r_max), 2]
+        if len(z):
+            lows.append(np.percentile(z, 5))
+    if not lows:
+        raise ValueError("no points between r_min and r_max: cannot find the road")
+    return float(np.median(lows))
+
+
 def _band(points: np.ndarray, c: LidarDetectorConfig) -> np.ndarray:
     """Points inside the height and range limits."""
     pts = np.asarray(points, dtype=float).reshape(-1, 3)
     r = np.hypot(pts[:, 0], pts[:, 1])
-    keep = (pts[:, 2] >= c.z_min) & (pts[:, 2] <= c.z_max) & (r >= c.r_min) & (r <= c.r_max)
+    z = pts[:, 2] - c.ground_z
+    keep = (z >= c.z_min) & (z <= c.z_max) & (r >= c.r_min) & (r <= c.r_max)
     return pts[keep]
 
 
@@ -193,10 +221,11 @@ def detect_cars(
     out = []
     for k in range(labels.max() + 1 if len(labels) else 0):
         obj = pts[labels == k]
-        if len(obj) < c.min_points or obj[:, 2].max() < c.min_height:
+        if len(obj) < c.min_points or obj[:, 2].max() - c.ground_z < c.min_height:
             continue
         cx, cy, length, width, yaw = fit_box(obj[:, :2])
         if not (c.min_length <= length <= c.max_length and width <= c.max_width):
             continue
-        out.append(LidarDetection(cx, cy, length, width, yaw, len(obj), float(obj[:, 2].max())))
+        z_top = float(obj[:, 2].max() - c.ground_z)  # height above the road
+        out.append(LidarDetection(cx, cy, length, width, yaw, len(obj), z_top))
     return out
