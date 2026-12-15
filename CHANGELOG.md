@@ -21,7 +21,9 @@
   round within 3 m for lost tracks (`second_gate_m`); `MotTrack.last_detection`.
   Chosen on dev runs: mean MOTA 64.7 % -> 68.1 %
   (`docs/results/t13c-tracker-tuning.md`). Scripts:
-  `examples/diagnose_tracker.py`, `examples/tune_tracker.py`.
+  `examples/diagnose_tracker.py`, `examples/tune_tracker.py`. Paired test on
+  seeds 7-12: +4.0 MOTA points on 6 of 6 runs, fewer ghosts, more identity
+  switches on 4 of 6 (`examples/compare_trackers.py`).
 - T13b lidar detector fix: heights are now measured from the road
   (`ground_z`, `estimate_ground_z`; the road is 0.6 m below the rig origin on
   Town10), grid cell 0.75 m, max length 14 m (buses, trucks), min points 3,
