@@ -1,9 +1,9 @@
 {
   "script": "examples/isolate_faults.py",
-  "generated_utc": "2026-12-15T16:50:33Z",
-  "git_commit": "0004d64ff213ce63314fa4f5d3d48671a748ee5d",
-  "git_dirty": true,
-  "sentinel_x": "0.1.0",
+  "generated_utc": "2026-12-15T16:55:39Z",
+  "git_commit": "84db630413c9d6f613b8c689d2e8c55fff9f6f6e",
+  "git_dirty": false,
+  "sentinel_x": "0.1.1",
   "python": "3.12.10",
   "numpy": "2.5.5",
   "platform": "Windows",
