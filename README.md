@@ -22,13 +22,18 @@ what a tracker should do about that:
 
 ## Quickstart
 
+Python 3.12 is the project's reference version
+([ADR-0006](docs/decisions/0006-python-and-os-environment.md)); 3.10 to 3.13 work
+for the core.
+
 ```bash
 git clone https://github.com/Ferdous0092/sentinel-x.git
 cd sentinel-x
-python -m venv .venv
-source .venv/bin/activate        # Windows: .venv\Scripts\activate
-pip install -e ".[dev]"
+python3.12 -m venv .venv          # Windows: py -V:3.12 -m venv .venv
+source .venv/bin/activate         # Windows: .venv\Scripts\Activate.ps1
+python -m pip install -e ".[dev]"
 
+python scripts/preflight.py       # check this machine against the requirements
 pytest                            # run the tests
 python examples/inspect_scenario.py
 ```

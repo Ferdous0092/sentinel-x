@@ -42,3 +42,5 @@ jobs:
       - run: pytest
       - name: Smoke-test the example
         run: python examples/inspect_scenario.py
+      - name: Smoke-test the preflight script (no GPU on CI runners)
+        run: python scripts/preflight.py --ci
