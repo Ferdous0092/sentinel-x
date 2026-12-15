@@ -53,3 +53,4 @@ carla_logs/
 .idea/
 .DS_Store
 Thumbs.db
+!docs/results/

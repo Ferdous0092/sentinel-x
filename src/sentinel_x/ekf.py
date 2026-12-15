@@ -214,6 +214,8 @@ class B1Tracker:
         init_velocity_std: float = 10.0,
         timestamp_cov: bool = False,
         r_scale: float = 1.0,
+        adaptive_r: bool = False,
+        adapt_rate: float = 0.05,
     ) -> None:
         """
         Args:
@@ -222,6 +224,9 @@ class B1Tracker:
             r_scale: Baseline "+kappa": multiply every R by a constant. The
                 usual engineering fix ("just inflate the noise"), which C1
                 must beat to be worth anything.
+            adaptive_r: Baseline B2 (T07). Learn a noise multiplier per sensor
+                from its innovations, see :meth:`_adapt`.
+            adapt_rate: How fast B2 follows changes (0..1, per update).
         """
         if q < 0:
             raise ValueError("q must be >= 0")
@@ -230,8 +235,16 @@ class B1Tracker:
         self.sensors = dict(sensors)
         self.q = q
         self.init_velocity_std = init_velocity_std
+        if not 0 < adapt_rate <= 1:
+            raise ValueError("adapt_rate must be in (0, 1]")
         self.timestamp_cov = timestamp_cov
         self.r_scale = r_scale
+        self.adaptive_r = adaptive_r
+        self.adapt_rate = adapt_rate
+        #: B2's current noise multiplier per sensor (1 = datasheet value).
+        self.noise_scale: dict[str, float] = {sid: 1.0 for sid in self.sensors}
+        #: (time_ns, sensor_id, multiplier) after every B2 step, for plots.
+        self.noise_scale_log: list[tuple[int, str, float]] = []
         self.tracks: dict[int, Track] = {}
         self.stats = B1Stats()
 
@@ -266,15 +279,55 @@ class B1Tracker:
         z_pred = measure(spec.model, x, sensor_pos)
         H = measurement_jacobian(spec.model, x, sensor_pos)
         angle = 1 if spec.model == "range_bearing" else None
-        R = self.r_scale * spec.R
+        R_model = self.r_scale * spec.R
         if self.timestamp_cov:
-            R = R + timestamp_covariance(H, x, event.timestamp_std_ns)
+            R_model = R_model + timestamp_covariance(H, x, event.timestamp_std_ns)
+        R = self.noise_scale[event.sensor_id] * R_model if self.adaptive_r else R_model
+        if self.adaptive_r:
+            self._adapt(event, x, P, z_pred, H, R_model, angle)
         x, P, nis = update(x, P, event.z_array, z_pred, H, R, angle_index=angle)
 
         track.x, track.P, track.t_ns = x, P, event.capture_time_ns
         available = event.arrival_time_ns if now_ns is None else now_ns
         track.history.append(TrackPoint(event.capture_time_ns, x, P, nis, event.key, available))
         self.stats.updates += 1
+
+    def _adapt(
+        self,
+        event: MeasurementEvent,
+        x_pred: np.ndarray,
+        P_pred: np.ndarray,
+        z_pred: np.ndarray,
+        H: np.ndarray,
+        R_model: np.ndarray,
+        angle: int | None,
+    ) -> None:
+        """B2: innovation-based noise estimate (Mehra 1970 style).
+
+        If the sensor's real noise is ``k * R_model``, the innovation
+        y = z - h(x_pred) has E[y y^T] = H P H^T + k R_model, so
+
+            k ~ (y^T R_model^-1 y - trace(R_model^-1 H P H^T)) / m
+
+        One sample is very noisy, so k is smoothed with an exponential moving
+        average and kept in [1, 100]. The multiplier is used from the NEXT
+        update on (this one already used the old value), so the estimate
+        never depends on the measurement it is applied to.
+
+        Known weakness, on purpose: B2 cannot tell WHY innovations are large.
+        A wrong clock also makes them large, and B2 will then wrongly call
+        the sensor noisy. Separating the two is hypothesis H5 (C5).
+        """
+        y = event.z_array - z_pred
+        if angle is not None:
+            y[angle] = wrap_angle(y[angle])
+        R_inv = np.linalg.inv(R_model)
+        sample = (y @ R_inv @ y - np.trace(R_inv @ H @ P_pred @ H.T)) / len(y)
+        old = self.noise_scale[event.sensor_id]
+        new = (1 - self.adapt_rate) * old + self.adapt_rate * sample
+        new = float(min(max(new, 1.0), 100.0))
+        self.noise_scale[event.sensor_id] = new
+        self.noise_scale_log.append((event.capture_time_ns, event.sensor_id, new))
 
     def run(
         self, events: Iterable[MeasurementEvent], truth: Mapping[tuple[str, int], TruthRecord]
