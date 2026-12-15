@@ -14,12 +14,42 @@ venv/
 .coverage
 htmlcov/
 
-# Outputs
+# Outputs (results are regenerated from code + manifest, never committed)
 results/
 *.png
 !docs/**/*.png
+
+# Raw data and recordings: never in Git (ADR-0001, scripts/check_repo_hygiene.py)
+data/
+datasets/raw/
+recordings/
+carla_logs/
+*.bag
+*.db3
+*.mcap
+*.pcd
+*.ply
+*.las
+*.laz
+
+# Model weights and inference engines
+*.pt
+*.pth
+*.onnx
+*.engine
+*.plan
+*.ckpt
+
+# Media (host demo videos outside Git, link them from the README)
+*.mp4
+*.avi
+*.mkv
+
+# Local secrets and settings
+.env
 
 # Editors / OS
 .vscode/
 .idea/
 .DS_Store
+Thumbs.db
