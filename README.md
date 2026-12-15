@@ -111,8 +111,8 @@ depends on a GPU, a simulator or ROS 2.
 - [x] T00 Repository foundation: decision log, requirements, hygiene check
 - [x] T01 Machine preflight and Python environment
 - [x] T02 Measurement schema with isolated ground truth
-- [ ] T04 Constant-velocity KF/EKF and baseline B1
-- [ ] T05 Event replay and fixed-lag OOSM (B3)
+- [x] T04 Constant-velocity KF/EKF and baseline B1
+- [x] T05 Event replay and fixed-lag OOSM (B3)
 - [ ] T06 C1: timestamp-uncertainty covariance
 - [ ] T07 Quality corruption, adaptive baseline, pilot results
 - [ ] T08 First CARLA 0.9.16 recording replayed through the core

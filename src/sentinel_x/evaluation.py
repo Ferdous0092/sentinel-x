@@ -13,12 +13,13 @@ Two numbers matter for every filter:
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+import bisect
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
 import numpy as np
 
-from sentinel_x.ekf import Track
+from sentinel_x.ekf import Track, predict
 from sentinel_x.events import TruthRecord, ns_to_seconds
 
 
@@ -61,4 +62,58 @@ def score_track(
         vel_rmse=float(np.sqrt(np.mean(vel_sq))),
         mean_nees=float(np.mean(nees)),
         mean_nis=float(np.mean(nis)),
+    )
+
+
+@dataclass(frozen=True)
+class CurrentTimeScore:
+    """Accuracy of "where is the target NOW", the number that matters for a
+    vehicle that has to act. See :func:`score_current_time`."""
+
+    target_id: int
+    n: int
+    pos_rmse: float
+    mean_nees: float
+    mean_staleness_ms: float
+
+
+def score_current_time(
+    track: Track,
+    trajectory: object,
+    q: float,
+    eval_times_ns: Sequence[int],
+) -> CurrentTimeScore:
+    """At each evaluation instant t, take the newest belief that EXISTS at t
+    (``available_ns <= t``), predict it forward to t, and compare with the
+    truth at t.
+
+    This is the fair way to compare trackers that buffer (B3) with trackers
+    that do not (B1): a buffered estimate is better about the past but older,
+    and predicting it to "now" charges it for that age.
+    Instants before the first available belief are skipped.
+    """
+    points = sorted(track.history, key=lambda p: p.available_ns)
+    avail = [p.available_ns for p in points]
+    pos_sq, nees, stale = [], [], []
+    for t in eval_times_ns:
+        i = bisect.bisect_right(avail, t) - 1
+        if i < 0:
+            continue
+        # Several beliefs can become available at the same instant (a buffer
+        # releasing a batch); the last one released is the newest.
+        p = points[i]
+        dt = ns_to_seconds(t - p.t_ns)
+        x, P = predict(p.x, p.P, dt, q)
+        err = x - trajectory.state_at(ns_to_seconds(t))  # type: ignore[attr-defined]
+        pos_sq.append(err[0] ** 2 + err[1] ** 2)
+        nees.append(float(err @ np.linalg.solve(P, err)))
+        stale.append((t - p.t_ns) / 1e6)
+    if not pos_sq:
+        raise ValueError(f"track {track.target_id}: no belief available at any eval time")
+    return CurrentTimeScore(
+        target_id=track.target_id,
+        n=len(pos_sq),
+        pos_rmse=float(np.sqrt(np.mean(pos_sq))),
+        mean_nees=float(np.mean(nees)),
+        mean_staleness_ms=float(np.mean(stale)),
     )
