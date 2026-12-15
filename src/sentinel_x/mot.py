@@ -1,0 +1,203 @@
+"""Multi-target tracking without oracle association (T13).
+
+Up to T12 the tracker was TOLD which car each measurement belonged to.
+Here it has to work that out itself, every frame:
+
+1. **Predict** every track to the frame time (constant velocity, as before).
+2. **Gate and score.** For each track/detection pair compute the
+   Mahalanobis distance d^2 = y^T S^-1 y (how many "sigmas" apart they are,
+   taking both uncertainties into account). Pairs above the gate (chi-square,
+   2 degrees of freedom, 99 %: 9.21) are impossible.
+3. **Assign** with the Hungarian algorithm: the one-to-one pairing with the
+   smallest total d^2 (:func:`sentinel_x.association.hungarian`).
+4. **Update** matched tracks with their detection (the EKF update from T04).
+5. **Manage tracks.** An unmatched detection starts a TENTATIVE track. It
+   becomes CONFIRMED after ``confirm_hits`` hits, and is dropped if it
+   misses twice before that (most false alarms never come back). A confirmed
+   track survives ``max_misses`` missed frames by coasting on its
+   prediction, which bridges short occlusions, then it is deleted.
+
+Measurement noise is not a circle: a roadside lidar is worse along the line
+of sight (it sees only the near side of a car) than sideways. R is therefore
+built in the radial/sideways directions of each detection and rotated, with
+the standard deviations measured in T12. The measured radial bias (detections
+sit too close to the pole) is corrected by moving each detection outwards.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+
+import numpy as np
+
+from sentinel_x.association import hungarian
+from sentinel_x.ekf import predict, update
+
+H = np.array([[1.0, 0.0, 0.0, 0.0], [0.0, 1.0, 0.0, 0.0]])
+
+
+@dataclass(frozen=True)
+class MotConfig:
+    q: float = 1.0
+    gate: float = 9.21  # chi-square, 2 dof, 99 %
+    confirm_hits: int = 3
+    tentative_misses: int = 2
+    max_misses: int = 5
+    init_velocity_std: float = 10.0
+    radial_std: float = 0.45
+    sideways_std: float = 0.30
+    radial_bias: float = 0.4  # detections are this much too close to the sensor
+
+
+@dataclass
+class MotTrack:
+    track_id: int
+    t: float
+    x: np.ndarray
+    P: np.ndarray
+    hits: int = 1
+    misses: int = 0
+    confirmed: bool = False
+    history: list[tuple[float, np.ndarray, bool]] = field(default_factory=list)  # t, x, matched
+
+
+class MultiTargetTracker:
+    def __init__(self, config: MotConfig | None = None) -> None:
+        self.config = config or MotConfig()
+        self.tracks: list[MotTrack] = []
+        self.finished: list[MotTrack] = []
+        self._next_id = 1
+
+    def measurement(self, z: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        """Bias-corrected position and its R, rotated to the line of sight."""
+        c = self.config
+        r = float(np.hypot(*z))
+        u = z / r if r > 1e-6 else np.array([1.0, 0.0])
+        z_corr = z + c.radial_bias * u
+        rot = np.array([[u[0], -u[1]], [u[1], u[0]]])
+        R = rot @ np.diag([c.radial_std**2, c.sideways_std**2]) @ rot.T
+        return z_corr, R
+
+    def step(self, t: float, detections: np.ndarray) -> list[MotTrack]:
+        """Process one frame of (K, 2) detections at time ``t``; return confirmed tracks."""
+        c = self.config
+        dets = np.asarray(detections, dtype=float).reshape(-1, 2)
+        meas = [self.measurement(z) for z in dets]
+
+        for trk in self.tracks:
+            trk.x, trk.P = predict(trk.x, trk.P, t - trk.t, c.q)
+            trk.t = t
+
+        cost = np.full((len(self.tracks), len(dets)), np.inf)
+        for i, trk in enumerate(self.tracks):
+            for j, (z, R) in enumerate(meas):
+                y = z - trk.x[:2]
+                S = trk.P[:2, :2] + R
+                d2 = float(y @ np.linalg.solve(S, y))
+                if d2 <= c.gate:
+                    cost[i, j] = d2
+        pairs = hungarian(cost)
+
+        matched_tracks = {i for i, _ in pairs}
+        matched_dets = {j for _, j in pairs}
+        for i, j in pairs:
+            trk = self.tracks[i]
+            z, R = meas[j]
+            trk.x, trk.P, _ = update(trk.x, trk.P, z, trk.x[:2], H, R)
+            trk.hits += 1
+            trk.misses = 0
+            if trk.hits >= c.confirm_hits:
+                trk.confirmed = True
+        survivors = []
+        for i, trk in enumerate(self.tracks):
+            if i not in matched_tracks:
+                trk.misses += 1
+            trk.history.append((t, trk.x.copy(), i in matched_tracks))
+            limit = c.max_misses if trk.confirmed else c.tentative_misses
+            (survivors if trk.misses < limit else self.finished).append(trk)
+        self.tracks = survivors
+
+        for j, (z, R) in enumerate(meas):
+            if j in matched_dets:
+                continue
+            P0 = np.zeros((4, 4))
+            P0[:2, :2] = R
+            P0[2:, 2:] = np.eye(2) * c.init_velocity_std**2
+            trk = MotTrack(self._next_id, t, np.array([z[0], z[1], 0.0, 0.0]), P0)
+            trk.history.append((t, trk.x.copy(), True))
+            self._next_id += 1
+            self.tracks.append(trk)
+        return [trk for trk in self.tracks if trk.confirmed]
+
+    @property
+    def all_tracks(self) -> list[MotTrack]:
+        return self.finished + self.tracks
+
+
+@dataclass
+class ClearMot:
+    """CLEAR MOT metrics (Bernardin and Stiefelhagen, 2008), accumulated per frame.
+
+    Truth objects and hypotheses (confirmed tracks) are matched one-to-one
+    within ``threshold`` metres. A truth object keeps its previous track if
+    that track is still within the threshold; the rest are assigned with the
+    Hungarian algorithm on distance.
+
+    * FN: truth objects with no track (missed cars)
+    * FP: tracks with no truth object (ghosts)
+    * IDSW: a truth object's track changed from one frame to the next
+    * MOTA = 1 - (FN + FP + IDSW) / number of truth objects (1 is perfect;
+      it can be negative)
+    * MOTP: mean distance of the matched pairs (m)
+    """
+
+    threshold: float = 2.0
+    gt: int = 0
+    fn: int = 0
+    fp: int = 0
+    idsw: int = 0
+    matches: int = 0
+    distance_sum: float = 0.0
+    _last: dict[int, int] = field(default_factory=dict)
+
+    def update(self, gt_ids, gt_pos, hyp_ids, hyp_pos) -> dict[int, int]:
+        """Score one frame; returns the pairing {truth id: track id}."""
+        gt_pos = np.asarray(gt_pos, dtype=float).reshape(-1, 2)
+        hyp_pos = np.asarray(hyp_pos, dtype=float).reshape(-1, 2)
+        gt_ids, hyp_ids = list(gt_ids), list(hyp_ids)
+        dist = np.linalg.norm(gt_pos[:, None, :] - hyp_pos[None, :, :], axis=2)
+        pairs: dict[int, int] = {}
+        for g, gid in enumerate(gt_ids):  # keep last frame's pairing if still valid
+            prev = self._last.get(gid)
+            if prev in hyp_ids:
+                h = hyp_ids.index(prev)
+                if dist[g, h] <= self.threshold and h not in pairs.values():
+                    pairs[g] = h
+        cost = np.where(dist <= self.threshold, dist, np.inf)
+        cost[list(pairs), :] = np.inf
+        cost[:, list(pairs.values())] = np.inf
+        for g, h in hungarian(cost):
+            pairs[g] = h
+        for g, h in pairs.items():
+            gid, hid = gt_ids[g], hyp_ids[h]
+            if gid in self._last and self._last[gid] != hid:
+                self.idsw += 1
+            self._last[gid] = hid
+            self.distance_sum += float(dist[g, h])
+        self.gt += len(gt_ids)
+        self.matches += len(pairs)
+        self.fn += len(gt_ids) - len(pairs)
+        self.fp += len(hyp_ids) - len(pairs)
+        return {gt_ids[g]: hyp_ids[h] for g, h in pairs.items()}
+
+    @property
+    def mota(self) -> float:
+        return 1.0 - (self.fn + self.fp + self.idsw) / self.gt if self.gt else float("nan")
+
+    @property
+    def motp(self) -> float:
+        return self.distance_sum / self.matches if self.matches else float("nan")
+
+    @property
+    def recall(self) -> float:
+        return self.matches / self.gt if self.gt else float("nan")
