@@ -7,6 +7,7 @@ from sentinel_x.ekf import B1Tracker, sensor_specs_from_config
 from sentinel_x.events import from_simulation
 from sentinel_x.fault_isolation import ClockIsolator, ClockMonitor, timing_direction
 from sentinel_x.fixed_lag import FixedLagTracker
+from sentinel_x.oracle import oracle_association
 from sentinel_x.sim import ClockOffsetFault, default_scenario, simulate, with_timestamp_jitter
 
 S = np.eye(2) * 0.15**2
@@ -117,11 +118,13 @@ def _scenario(faults, seed=1):
 
 def test_off_by_default_and_identical_when_off():
     result, events, truth, specs = _scenario(())
-    a = B1Tracker(specs, 0.2, timestamp_cov=True, adaptive_r=True).run(events, truth)
+    a = B1Tracker(specs, 0.2, timestamp_cov=True, adaptive_r=True).run(
+        events, oracle_association(truth)
+    )
     assert a.clock_log == []
-    b = FixedLagTracker(specs, 0.2, LAG, timestamp_cov=True).run(events, truth)
+    b = FixedLagTracker(specs, 0.2, LAG, timestamp_cov=True).run(events, oracle_association(truth))
     c = FixedLagTracker(specs, 0.2, LAG, timestamp_cov=True, isolate_timing=False)
-    c.run(events, truth)
+    c.run(events, oracle_association(truth))
     for tid in b.tracks:
         np.testing.assert_array_equal(b.tracks[tid].x, c.tracks[tid].x)
 
@@ -130,7 +133,7 @@ def test_no_false_alarm_on_clean_data():
     _, events, truth, specs = _scenario(())
     t = FixedLagTracker(
         specs, 0.2, LAG, timestamp_cov=True, adaptive_r=True, isolate_timing=True
-    ).run(events, truth)
+    ).run(events, oracle_association(truth))
     assert t.inner.clock_log
     assert not any(row[4] for row in t.inner.clock_log)
 
@@ -140,7 +143,7 @@ def test_lidar_clock_fault_is_isolated():
     _, events, truth, specs = _scenario((fault,))
     t = FixedLagTracker(
         specs, 0.2, LAG, timestamp_cov=True, adaptive_r=True, isolate_timing=True
-    ).run(events, truth)
+    ).run(events, oracle_association(truth))
     log = t.inner.clock_log
     lidar_in = [f for tn, s, _d, _sd, f in log if s == "lidar" and 7e9 <= tn < 15e9]
     others = [f for _tn, s, _d, _sd, f in log if s != "lidar"]

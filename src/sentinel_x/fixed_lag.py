@@ -24,7 +24,7 @@ import heapq
 from collections.abc import Iterable, Mapping
 
 from sentinel_x.ekf import B1Tracker, SensorSpec
-from sentinel_x.events import MeasurementEvent, TruthRecord
+from sentinel_x.events import MeasurementEvent
 
 
 class FixedLagTracker:
@@ -41,9 +41,9 @@ class FixedLagTracker:
             raise ValueError("lag_ns must be >= 0")
         self.lag_ns = lag_ns
         self.inner = B1Tracker(sensors, q, **filter_options)  # type: ignore[arg-type]
-        # Heap entries: (capture_time_ns, sensor_id, sequence_id, event, truth).
+        # Heap entries: (capture_time_ns, sensor_id, sequence_id, event, target id).
         # sensor_id and sequence_id make the order exact when timestamps tie.
-        self._heap: list[tuple[int, str, int, MeasurementEvent, TruthRecord]] = []
+        self._heap: list[tuple[int, str, int, MeasurementEvent, int]] = []
         self.max_buffered = 0
 
     @property
@@ -56,15 +56,16 @@ class FixedLagTracker:
 
     def _release_until(self, cutoff_ns: int, now_ns: int) -> None:
         while self._heap and self._heap[0][0] <= cutoff_ns:
-            _, _, _, event, truth = heapq.heappop(self._heap)
-            self.inner.process(event, truth, now_ns=now_ns)
+            _, _, _, event, target_id = heapq.heappop(self._heap)
+            self.inner.process(event, target_id, now_ns=now_ns)
 
-    def process(self, event: MeasurementEvent, truth: TruthRecord) -> None:
+    def process(self, event: MeasurementEvent, target_id: int) -> None:
         if not isinstance(event, MeasurementEvent):
             raise TypeError("the tracker accepts MeasurementEvent only")
         now = event.arrival_time_ns
         heapq.heappush(
-            self._heap, (event.capture_time_ns, event.sensor_id, event.sequence_id, event, truth)
+            self._heap,
+            (event.capture_time_ns, event.sensor_id, event.sequence_id, event, int(target_id)),
         )
         self.max_buffered = max(self.max_buffered, len(self._heap))
         self._release_until(now - self.lag_ns, now)
@@ -76,9 +77,10 @@ class FixedLagTracker:
             self._release_until(2**62, last + self.lag_ns)
 
     def run(
-        self, events: Iterable[MeasurementEvent], truth: Mapping[tuple[str, int], TruthRecord]
+        self, events: Iterable[MeasurementEvent], association: Mapping[tuple[str, int], int]
     ) -> FixedLagTracker:
+        """``association`` maps event key -> target id (built outside the tracker)."""
         for e in events:
-            self.process(e, truth[e.key])
+            self.process(e, association[e.key])
         self.flush()
         return self

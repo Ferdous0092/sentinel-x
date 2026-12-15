@@ -11,6 +11,7 @@ from sentinel_x.ekf import sensor_specs_from_config
 from sentinel_x.evaluation import score_current_time
 from sentinel_x.events import from_simulation, seconds_to_ns
 from sentinel_x.fixed_lag import FixedLagTracker
+from sentinel_x.oracle import oracle_association
 from sentinel_x.sim import ClockOffsetFault
 
 DT = 0.02
@@ -75,7 +76,7 @@ def test_replayed_data_runs_through_the_tracker(fake):
     assert len(events) > 500
     specs = sensor_specs_from_config(result.config.sensors)
     tracker = FixedLagTracker(specs, 1.0, 150_000_000, timestamp_cov=True, adaptive_r=True)
-    tracker.run(events, truth)
+    tracker.run(events, oracle_association(truth))
     grid = [seconds_to_ns(t) for t in np.arange(1.0, T - 0.5, 0.01)]
     for tid in (11, 12):
         s = score_current_time(tracker.tracks[tid], result.truth[tid], 1.0, grid)

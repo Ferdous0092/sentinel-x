@@ -20,6 +20,7 @@ from sentinel_x.ekf import sensor_specs_from_config
 from sentinel_x.evaluation import score_current_time
 from sentinel_x.events import from_simulation, seconds_to_ns
 from sentinel_x.fixed_lag import FixedLagTracker
+from sentinel_x.oracle import oracle_association
 from sentinel_x.sim import ClockOffsetFault
 
 path = Path(sys.argv[1] if len(sys.argv) > 1 else "data/carla/town10_seed1.csv")
@@ -48,7 +49,9 @@ for scenario, faults in SCENARIOS.items():
             result = replay(path, faults=faults, seed=seed)
             events, truth = from_simulation(result)
             specs = sensor_specs_from_config(result.config.sensors)
-            tracker = FixedLagTracker(specs, Q, LAG, **options).run(events, truth)
+            tracker = FixedLagTracker(specs, Q, LAG, **options).run(
+                events, oracle_association(truth)
+            )
             grid = [seconds_to_ns(t) for t in np.arange(1.0, result.config.duration - 0.2, 0.01)]
             s = [
                 score_current_time(tracker.tracks[i], result.truth[i], Q, grid)

@@ -23,10 +23,11 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
+from numbers import Integral
 
 import numpy as np
 
-from sentinel_x.events import MeasurementEvent, TruthRecord, ns_to_seconds
+from sentinel_x.events import MeasurementEvent, ns_to_seconds
 from sentinel_x.fault_isolation import ClockIsolator, timing_direction
 from sentinel_x.measurement_models import measure, wrap_angle
 from sentinel_x.motion_models import STATE_DIM, cv_process_noise, cv_transition_matrix
@@ -205,8 +206,9 @@ class B1Stats:
 class B1Tracker:
     """Baseline B1: one CV-EKF per target, arrival order, OOSMs dropped.
 
-    Association is ORACLE: the target of each event is read from the truth
-    record (ADR-0003). This is labelled, and reported results must say so.
+    Association is ORACLE: the caller passes the target id of each event,
+    built from truth outside the tracker (the oracle helper module,
+    ADR-0003). Reported results must say so.
     """
 
     oracle_association = True
@@ -220,6 +222,7 @@ class B1Tracker:
         r_scale: float = 1.0,
         adaptive_r: bool = False,
         adapt_rate: float = 0.05,
+        adapt_sensor_noise_only: bool = False,
         isolate_timing: bool = False,
         clock_options: Mapping[str, float] | None = None,
     ) -> None:
@@ -233,6 +236,13 @@ class B1Tracker:
             adaptive_r: Baseline B2 (T07). Learn a noise multiplier per sensor
                 from its innovations, see :meth:`_adapt`.
             adapt_rate: How fast B2 follows changes (0..1, per update).
+            adapt_sensor_noise_only: Audit A8. If False (v0.1 default), B2's
+                multiplier k scales the WHOLE R, including the timing parts
+                from C1 and C5: R = k (R_sensor + R_timing). If True, k scales
+                only the sensor's own noise and the timing parts are added
+                unscaled: R = k R_sensor + R_timing. Then "the sensor got
+                noisier" and "its time stamp is uncertain" stay two separate
+                numbers.
             isolate_timing: C5 (T10). Estimate each sensor's clock offset
                 from its innovations (:class:`ClockIsolator`). Once a sensor
                 is flagged, its measurements are shifted back by the
@@ -253,6 +263,7 @@ class B1Tracker:
         self.r_scale = r_scale
         self.adaptive_r = adaptive_r
         self.adapt_rate = adapt_rate
+        self.adapt_sensor_noise_only = adapt_sensor_noise_only
         #: B2's current noise multiplier per sensor (1 = datasheet value).
         self.noise_scale: dict[str, float] = {sid: 1.0 for sid in self.sensors}
         #: (time_ns, sensor_id, multiplier) after every B2 step, for plots.
@@ -265,15 +276,20 @@ class B1Tracker:
         self.tracks: dict[int, Track] = {}
         self.stats = B1Stats()
 
-    def process(
-        self, event: MeasurementEvent, truth: TruthRecord, now_ns: int | None = None
-    ) -> None:
-        """Use one event. ``now_ns`` is the fusion node's clock when the
-        event is processed; it defaults to the event's arrival time."""
+    def process(self, event: MeasurementEvent, target_id: int, now_ns: int | None = None) -> None:
+        """Use one event for target ``target_id``.
+
+        The target id comes from an association step outside the tracker
+        (in simulation: the oracle association helper), never
+        from a truth record. ``now_ns`` is the fusion node's clock when the
+        event is processed; it defaults to the event's arrival time.
+        """
         if not isinstance(event, MeasurementEvent):
             raise TypeError("the tracker accepts MeasurementEvent only")
+        if not isinstance(target_id, Integral):
+            raise TypeError("pass a target id (int), not a truth record (ADR-0003)")
         spec = self.sensors[event.sensor_id]
-        tid = truth.target_id  # oracle association
+        tid = int(target_id)
         track = self.tracks.get(tid)
 
         if track is None:
@@ -296,15 +312,16 @@ class B1Tracker:
         z_pred = measure(spec.model, x, sensor_pos)
         H = measurement_jacobian(spec.model, x, sensor_pos)
         angle = 1 if spec.model == "range_bearing" else None
-        R_model = self.r_scale * spec.R
+        R_sensor = self.r_scale * spec.R
+        R_model = R_sensor
         if self.timestamp_cov:
             R_model = R_model + timestamp_covariance(H, x, event.timestamp_std_ns)
         z = event.z_array
         if self.isolate_timing:
-            z, R_model = self._isolate(event, x, P, z_pred, H, R_model, angle)
-        R = self.noise_scale[event.sensor_id] * R_model if self.adaptive_r else R_model
+            z, R_model = self._isolate(event, x, P, z_pred, H, R_model, angle, R_sensor)
+        R = self._scaled_R(event.sensor_id, R_model, R_sensor)
         if self.adaptive_r:
-            self._adapt(event, z, x, P, z_pred, H, R_model, angle)
+            self._adapt(event, z, x, P, z_pred, H, R_model, angle, R_sensor)
         x, P, nis = update(x, P, z, z_pred, H, R, angle_index=angle)
 
         track.x, track.P, track.t_ns = x, P, event.capture_time_ns
@@ -321,6 +338,7 @@ class B1Tracker:
         H: np.ndarray,
         R_model: np.ndarray,
         angle: int | None,
+        R_sensor: np.ndarray | None = None,
     ) -> tuple[np.ndarray, np.ndarray]:
         """C5: estimate this sensor's clock offset and, if flagged, undo it.
 
@@ -340,11 +358,20 @@ class B1Tracker:
         y = event.z_array - z_pred
         if angle is not None:
             y[angle] = wrap_angle(y[angle])
-        scale = self.noise_scale[sid] if self.adaptive_r else 1.0
-        self.clock.update(sid, y, J, H @ P_pred @ H.T + scale * R_model)
+        R_used = self._scaled_R(sid, R_model, R_sensor)
+        self.clock.update(sid, y, J, H @ P_pred @ H.T + R_used)
         delta, std = self.clock.offset(sid)
         self.clock_log.append((event.capture_time_ns, sid, delta, std, self.clock.clock_fault(sid)))
         return z, R_model
+
+    def _scaled_R(self, sid: str, R_model: np.ndarray, R_sensor: np.ndarray | None) -> np.ndarray:
+        """The R the update uses: B2's multiplier applied as configured."""
+        if not self.adaptive_r:
+            return R_model
+        k = self.noise_scale[sid]
+        if self.adapt_sensor_noise_only and R_sensor is not None:
+            return k * R_sensor + (R_model - R_sensor)
+        return k * R_model
 
     def _adapt(
         self,
@@ -356,6 +383,7 @@ class B1Tracker:
         H: np.ndarray,
         R_model: np.ndarray,
         angle: int | None,
+        R_sensor: np.ndarray | None = None,
     ) -> None:
         """B2: innovation-based noise estimate (Mehra 1970 style).
 
@@ -378,8 +406,15 @@ class B1Tracker:
         y = z - z_pred
         if angle is not None:
             y[angle] = wrap_angle(y[angle])
-        R_inv = np.linalg.inv(R_model)
-        sample = (y @ R_inv @ y - np.trace(R_inv @ H @ P_pred @ H.T)) / len(y)
+        S_known = H @ P_pred @ H.T
+        R_scaled = R_model
+        if self.adapt_sensor_noise_only and R_sensor is not None:
+            # A8: E[y y^T] = H P H^T + R_timing + k R_sensor, so the timing
+            # part is "known" like H P H^T and only R_sensor is scaled.
+            S_known = S_known + (R_model - R_sensor)
+            R_scaled = R_sensor
+        R_inv = np.linalg.inv(R_scaled)
+        sample = (y @ R_inv @ y - np.trace(R_inv @ S_known)) / len(y)
         old = self.noise_scale[event.sensor_id]
         new = (1 - self.adapt_rate) * old + self.adapt_rate * sample
         new = float(min(max(new, 1.0), 100.0))
@@ -387,10 +422,11 @@ class B1Tracker:
         self.noise_scale_log.append((event.capture_time_ns, event.sensor_id, new))
 
     def run(
-        self, events: Iterable[MeasurementEvent], truth: Mapping[tuple[str, int], TruthRecord]
+        self, events: Iterable[MeasurementEvent], association: Mapping[tuple[str, int], int]
     ) -> B1Tracker:
+        """Process events in arrival order; ``association`` maps event key -> target id."""
         for e in events:
-            self.process(e, truth[e.key])
+            self.process(e, association[e.key])
         return self
 
 

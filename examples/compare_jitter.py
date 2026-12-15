@@ -20,6 +20,7 @@ from sentinel_x.ekf import sensor_specs_from_config
 from sentinel_x.evaluation import score_current_time
 from sentinel_x.events import from_simulation, seconds_to_ns
 from sentinel_x.fixed_lag import FixedLagTracker
+from sentinel_x.oracle import oracle_association
 from sentinel_x.sim import default_scenario, simulate, with_timestamp_jitter
 
 Q = 0.2
@@ -45,7 +46,9 @@ for jitter in JITTERS_MS:
     for name, options in TRACKERS.items():
         rmse, nees = [], []
         for result, events, truth, specs in runs:
-            tracker = FixedLagTracker(specs, Q, LAG_NS, **options).run(events, truth)
+            tracker = FixedLagTracker(specs, Q, LAG_NS, **options).run(
+                events, oracle_association(truth)
+            )
             scores = [
                 score_current_time(tracker.tracks[i], result.truth[i], Q, grid)
                 for i in tracker.tracks
