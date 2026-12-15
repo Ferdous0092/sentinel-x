@@ -1,0 +1,53 @@
+{
+  "script": "examples/pilot.py",
+  "generated_utc": "2026-12-15T15:58:37Z",
+  "git_commit": "b428fc9b4d6c1490a30b3e07579b1b1e7ba2483d",
+  "git_dirty": false,
+  "sentinel_x": "0.1.0.dev0",
+  "python": "3.12.10",
+  "numpy": "2.5.5",
+  "platform": "Windows",
+  "seeds": [
+    1,
+    2,
+    3,
+    4,
+    5
+  ],
+  "settings": {
+    "q": 0.2,
+    "lag_ms": 150,
+    "jitter_s": 0.02,
+    "speed_factor": 2.0,
+    "fault_window_s": [
+      5.0,
+      15.0
+    ]
+  },
+  "scenarios": {
+    "clean": [],
+    "camera noise x4": [
+      "NoiseDegradationFault(sensor_id='camera', t_start=5.0, t_end=15.0, noise_scale=4.0)"
+    ],
+    "lidar clock +40 ms": [
+      "ClockOffsetFault(sensor_id='lidar', t_start=5.0, t_end=15.0, offset=0.04, drift_rate=0.0)"
+    ],
+    "both": [
+      "NoiseDegradationFault(sensor_id='camera', t_start=5.0, t_end=15.0, noise_scale=4.0)",
+      "ClockOffsetFault(sensor_id='lidar', t_start=5.0, t_end=15.0, offset=0.04, drift_rate=0.0)"
+    ]
+  },
+  "trackers": {
+    "B3": {},
+    "B3+B2": {
+      "adaptive_r": true
+    },
+    "B3+C1": {
+      "timestamp_cov": true
+    },
+    "B3+C1+B2": {
+      "timestamp_cov": true,
+      "adaptive_r": true
+    }
+  }
+}
