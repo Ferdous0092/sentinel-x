@@ -20,7 +20,9 @@ from sentinel_x.sim.scenario import (
     SimulationResult,
     default_scenario,
     out_of_sequence_mask,
+    physics_grid,
     simulate,
+    simulate_sensors,
     with_timestamp_jitter,
 )
 from sentinel_x.sim.sensors import Measurement, SensorConfig
@@ -38,7 +40,9 @@ __all__ = [
     "Trajectory",
     "default_scenario",
     "out_of_sequence_mask",
+    "physics_grid",
     "simulate",
+    "simulate_sensors",
     "simulate_trajectory",
     "with_timestamp_jitter",
 ]

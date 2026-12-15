@@ -116,12 +116,33 @@ def simulate(config: ScenarioConfig) -> SimulationResult:
          timestamp errors and faults.
       4. Sort all measurements by arrival time.
     """
-    n_grid = int(np.floor(config.duration / config.sim_dt + 1e-9)) + 1
-    grid = np.round(np.arange(n_grid) * config.sim_dt, 9)
+    grid = physics_grid(config)
     truth = {
         t.target_id: simulate_trajectory(t, grid, _rng(config.seed, "target", t.target_id))
         for t in config.targets
     }
+    return simulate_sensors(config, truth)
+
+
+def physics_grid(config: ScenarioConfig) -> np.ndarray:
+    """The truth time grid 0, sim_dt, 2*sim_dt, ... up to ``duration``."""
+    n_grid = int(np.floor(config.duration / config.sim_dt + 1e-9)) + 1
+    return np.round(np.arange(n_grid) * config.sim_dt, 9)
+
+
+def simulate_sensors(config: ScenarioConfig, truth: dict[int, Trajectory]) -> SimulationResult:
+    """Steps 2 to 4 of :func:`simulate` for truth that already exists.
+
+    This is how recorded trajectories (e.g. from CARLA, T08) go through
+    exactly the same sensor, latency, timestamp and fault models as the
+    synthetic ones. Every trajectory must be sampled on
+    :func:`physics_grid` of ``config``.
+    """
+    grid = physics_grid(config)
+    n_grid = len(grid)
+    for tid, traj in truth.items():
+        if len(traj.times) != n_grid or not np.allclose(traj.times, grid, atol=1e-9):
+            raise ValueError(f"trajectory {tid} is not sampled on the physics grid")
     step = round(config.eval_dt / config.sim_dt)
     eval_times = grid[::step]
 
