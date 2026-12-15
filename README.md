@@ -9,20 +9,123 @@ neural-network detector may be 100 ms behind a radar, clocks drift when time syn
 fails, and a dirty sensor gets noisier without telling anyone. SENTINEL-X studies
 what a tracker should do about that:
 
-- fuse **out-of-sequence measurements** (OOSM) correctly instead of dropping them,
+- fuse **out-of-sequence measurements** (OOSM) with a fixed-lag reorder buffer
+  instead of dropping them,
 - treat **timestamp uncertainty** as part of the measurement covariance (C1),
-- tell a **timing fault** (wrong clock) apart from **sensor degradation** (more
-  noise), using the fact that a clock error causes an error proportional to the
-  target's velocity and noise does not (hypothesis H5 under C5, see
+- adapt the measurement noise online when a sensor degrades (B2),
+- and, next, tell a **timing fault** (wrong clock) apart from **sensor
+  degradation** (more noise) (hypothesis H5, see
   [ADR-0005](docs/decisions/0005-contribution-registry.md)).
 
-> Status: early development (v0.1, pure Python core). The simulator exists and is
-> tested. The filters, the comparison and the plots are not written yet, so this
-> README makes no performance claims.
+**Status: v0.1.0.** A tested Python core (EKF, OOSM buffer, C1, adaptive noise,
+evaluation), a synthetic benchmark with paired seeds and a run manifest, and a
+first replay of real CARLA 0.9.16 traffic. Every number below comes from a script
+in `examples/` that anyone can re-run.
 
-## Quickstart
+## Results
 
-Python 3.12 is the project's reference version
+All scores are **current-time** position errors: every 10 ms the tracker is asked
+"where is each target *now*?" and answers by predicting its newest available
+belief forward. This punishes a tracker that waits too long for late data, not
+only one that is inaccurate. NEES is the filter's own consistency check: for a
+4-state filter the ideal value is 4; far above 4 means the filter is
+over-confident.
+
+### 1. Dropping late measurements wastes most of the data (T05)
+
+![Lag trade-off](docs/figures/lag_tradeoff.png)
+
+Default scenario, seeds 1 to 3. **B1** processes messages in arrival order and
+drops anything older than its current state; **B3** holds messages in a fixed-lag
+buffer and processes them in timestamp order.
+
+| Tracker | Data used | Current-time RMSE |
+|---|---|---|
+| B1 (drop OOSM) | 34 % | 0.268 m |
+| B3, 75 ms lag | 77 % | **0.153 m** (−43 %) |
+| B3, 300 ms lag | 100 % | 0.244 m |
+
+The U-curve is the point: too short a lag throws away late camera and lidar
+data, too long a lag makes every answer stale.
+
+### 2. Timestamp jitter: inflate R the right way (T06)
+
+![Jitter comparison](docs/figures/jitter.png)
+
+Targets 3× faster than default, 50 ms timestamp jitter on every sensor, B3 lag
+150 ms, seeds 1 to 3.
+
+| Tracker | RMSE | NEES |
+|---|---|---|
+| B3 | 0.364 m | 19 |
+| B3 + constant inflation, R × κ (best of κ = 2, 4) | 0.331 m | 7.3 |
+| B3 + C1 (R += σₜ² J Jᵀ, J = H·velocity) | **0.271 m** | 4.5 |
+
+C1 is 26 % better than B3 and 18 % better than the best hand-tuned constant,
+and it keeps NEES between 4.3 and 4.5 at every jitter level from 0 to 50 ms. A
+constant κ cannot do that: it is too cautious at low jitter and too
+confident at high jitter. With zero jitter C1 and B3 give identical results (tested).
+
+### 3. Pilot under faults (T07)
+
+5 paired seeds, targets 2× faster, 20 ms jitter, faults active from 5 s to 15 s.
+Full table and run manifest: [docs/results/t07-pilot.md](docs/results/t07-pilot.md).
+
+| Scenario | B3 | B3+C1+B2 | Change | Seeds better |
+|---|---|---|---|---|
+| clean | 0.197 m | 0.188 m | −5 % | 5/5 |
+| camera noise ×4 | 0.247 m | 0.196 m | −21 % | 5/5 |
+| lidar clock +40 ms | 0.260 m | 0.213 m | −18 % | 5/5 |
+| both | 0.303 m | 0.240 m | −21 % | 5/5 |
+
+The interesting failure: under the **clock** fault, the adaptive filter B2 decides
+the lidar has become **noisier** (noise multiplier 3.7 against 2.0 when clean). It
+cannot tell a wrong clock from a noisy sensor. That confusion is what H5 is about.
+
+### 4. Real CARLA traffic (T08)
+
+![CARLA tracking](docs/figures/carla_tracking.png)
+
+CARLA 0.9.16, Town10HD_Opt, 30 autopilot vehicles, 30 s, synchronous mode at
+50 Hz, the 5 nearest moving vehicles tracked, process noise q = 1.0, seeds 1 to 3.
+
+| Tracker | RMSE | NEES |
+|---|---|---|
+| B1 | 0.297 m | 4.0 |
+| B3 | **0.247 m** | 3.6 |
+| B3+C1+B2 | 0.249 m | 3.5 |
+
+B3 beats B1 by 17 % on real driving (turns, braking, stops) that the
+constant-velocity model does not match. C1 and B2 change nothing here, as
+expected: this run has small default jitter and no faults, so there is nothing
+for them to fix. Their evidence is the pilot above, not this run.
+
+## Limitations (read before quoting any number)
+
+- **Sensors are synthetic, also in the CARLA run.** CARLA provides how the
+  vehicles move; detections are truth plus modelled noise, latency and jitter.
+  No images, point clouds or detectors, no occlusion, no field of view, no
+  clutter or false alarms.
+- **Oracle data association.** The tracker is told which target each detection
+  belongs to. Real association errors would change every number.
+- **2D constant-velocity model.** In the synthetic runs it matches the truth
+  exactly (the favourable case). The CARLA run is the only test with model
+  mismatch.
+- **Static sensor rig.** No ego-motion; C1's Jacobian would need an ego-rotation
+  term on a moving car.
+- **C1 is told the true jitter size.** Behaviour when the declared timestamp
+  uncertainty is wrong is not tested yet.
+- **Small pilot.** 5 seeds, 3 targets, one family of scenarios, no confidence
+  intervals. The pilot shows direction, not statistical significance.
+- **Not new methods.** Fixed-lag OOSM handling (Bar-Shalom 2002), timestamp
+  uncertainty in the covariance (Veibäck et al. 2018) and innovation-based noise
+  adaptation (Mehra 1970) are established. This project is an engineering study
+  that implements, tests and compares them under timing faults.
+- **Python, offline.** Not real-time, no C++ and no ROS 2 yet.
+
+## Reproduce
+
+Python 3.12 is the reference version
 ([ADR-0006](docs/decisions/0006-python-and-os-environment.md)); 3.10 to 3.13 work
 for the core.
 
@@ -31,99 +134,102 @@ git clone https://github.com/Ferdous0092/sentinel-x.git
 cd sentinel-x
 python3.12 -m venv .venv          # Windows: py -V:3.12 -m venv .venv
 source .venv/bin/activate         # Windows: .venv\Scripts\Activate.ps1
-python -m pip install -e ".[dev]"
+python -m pip install -e ".[dev,viz]"
 
-python scripts/preflight.py       # check this machine against the requirements
-pytest                            # run the tests
-python examples/inspect_scenario.py
+pytest                            # full test suite (also runs in CI on Linux and Windows)
+python examples/plot_tracking.py  # one scenario, B1 EKF
+python examples/compare_lag.py    # result 1
+python examples/compare_jitter.py # result 2 (about a minute)
+python examples/pilot.py          # result 3, rewrites docs/results/
 ```
 
-## The simulator (`sentinel_x.sim`)
+Result 4 needs CARLA 0.9.16 and its own Python environment (the core never
+imports CARLA):
 
-It answers one question: *what does the fusion node receive?* Every measurement
-carries three times, and keeping them apart is the point of the project:
-
-| Field       | Meaning                                                     | Tracker may use it? |
-|-------------|-------------------------------------------------------------|---------------------|
-| `true_time` | when the sensor actually captured the data                  | no (ground truth)   |
-| `t_stamp`   | when the sensor *says* it captured it (clock error, jitter) | yes                 |
-| `t_arrival` | when the fusion node receives it (`true_time + latency`)    | yes                 |
-
-What it models:
-
-- **Targets**: 2D constant velocity with white-noise acceleration, simulated on a
-  1 ms physics grid with the exact discretisation of the model.
-- **Sensors**: `position` (LiDAR or camera detections) and `range_bearing`
-  (radar, non-linear, hence the EKF). Each has a rate, a phase, noise,
-  `latency_min + Exponential(latency_jitter)` delay, timestamp jitter and drops.
-- **Faults**: `ClockOffsetFault` (step offset and/or drift) and
-  `NoiseDegradationFault` (noise multiplied in a time window). The tracker is
-  told about neither.
-- **Reproducibility**: one master seed; each target and each sensor/target pair
-  gets its own random stream, so adding a sensor does not change anything else.
-
-```python
-from sentinel_x.sim import ClockOffsetFault, default_scenario, simulate
-
-fault = ClockOffsetFault("lidar", t_start=5.0, t_end=15.0, offset=0.04)
-result = simulate(default_scenario(seed=0, faults=(fault,)))
-
-for m in result.measurements:  # sorted by arrival, like a real fusion node
-    ...  # m.z, m.t_stamp, m.t_arrival, m.sensor_id
+```bash
+# CARLA venv, simulator running:
+python scripts/carla_record.py --out data/carla/town10_seed1.csv --seed 1
+# project venv:
+python examples/carla_tracking.py data/carla/town10_seed1.csv
 ```
 
-### Deliberate simplifications in v0.1
+Recordings go to `data/`, which Git ignores; raw data is never committed
+([ADR-0001](docs/decisions/0001-scope-tiers-and-software-only-core.md)).
 
-- The filter's motion model will match the truth exactly (no manoeuvres), so
-  errors come from timing and sensors, not model mismatch. This is the
-  favourable case.
-- Known data association: each measurement carries its `target_id`.
-- No clutter, no ego-motion, fixed sensor positions, isotropic camera noise.
+## How it works
 
-These get lifted in v0.2 (CARLA) where they matter.
+### Three clocks per measurement
+
+| Field | Meaning | Tracker may use it? |
+|---|---|---|
+| true capture time | when the sensor actually captured the data | no (ground truth) |
+| `capture_time_ns` | when the sensor *says* it captured it (clock error, jitter) | yes |
+| `arrival_time_ns` | when the fusion node receives it | yes |
+
+Times are integer nanoseconds ([ADR-0004](docs/decisions/0004-time-representation.md)).
+Ground truth lives in separate `TruthRecord`s that the trackers never see
+([ADR-0003](docs/decisions/0003-truth-isolation.md)).
+
+### Trackers
+
+| Name | What it does |
+|---|---|
+| B1 | EKF, messages in arrival order, out-of-sequence ones dropped |
+| B3 | B1 behind a fixed-lag buffer that reorders by timestamp |
+| +κ | constant inflation of R (the obvious hand-tuned fix for jitter) |
+| C1 | adds σₜ² J Jᵀ to R, where J is how far the target moves per second of timestamp error |
+| B2 | per-sensor noise multiplier, updated from the innovations (Mehra-style), clipped to [1, 100] |
+
+### Simulator
+
+2D constant-velocity targets on a 1 ms grid; `position` sensors (lidar, camera)
+and a `range_bearing` radar (non-linear, hence the EKF), each with rate, noise,
+latency, timestamp jitter and drops. Faults: `ClockOffsetFault` and
+`NoiseDegradationFault`, which the trackers are not told about. One master seed
+with independent streams per target and sensor, so adding a sensor changes
+nothing else.
 
 ## Layout
 
 ```
 src/sentinel_x/
-  motion_models.py        constant-velocity F(dt) and Q(dt)
-  measurement_models.py   h(x) for position and range/bearing
-  sim/
-    trajectory.py         ground-truth motion
-    sensors.py            SensorConfig, Measurement, measurement generation
-    faults.py             clock offset and noise degradation
-    scenario.py           ScenarioConfig, simulate(), OOSM detection, default scenario
-tests/                    pytest suite (run in CI on Linux and Windows)
-examples/                 runnable scripts
-scripts/                  stand-alone tools (repository hygiene, machine preflight)
-docs/requirements.md      requirements, tiers and task list with acceptance criteria
-docs/decisions/           decision log (ADRs)
-environment/              environment manifest, preflight records, pinned versions
+  sim/                 synthetic targets, sensors, faults, scenarios
+  events.py            measurement event schema, truth records, JSONL I/O
+  ekf.py               EKF predict/update, C1, B2, tracker B1
+  fixed_lag.py         fixed-lag reorder buffer B3
+  evaluation.py        RMSE, NEES, NIS, current-time scoring
+  carla_replay.py      CARLA recording -> simulator result
+examples/              the scripts behind every result above
+scripts/               CARLA recorder, preflight, repository hygiene
+tests/                 pytest suite
+docs/results/          committed result tables with run manifests
+docs/figures/          the figures in this README
+docs/decisions/        decision log (ADRs)
+docs/requirements.md   requirements and task list with acceptance criteria
+environment/           machine preflight and pinned versions
 ```
 
 ## Roadmap
 
-The project is built in small tasks, each with written acceptance criteria
-([docs/requirements.md](docs/requirements.md)). The research core (tier A) never
-depends on a GPU, a simulator or ROS 2.
-
-- [x] Simulator with clock and noise faults (part of T03)
-- [x] T00 Repository foundation: decision log, requirements, hygiene check
-- [x] T01 Machine preflight and Python environment
-- [x] T02 Measurement schema with isolated ground truth
-- [x] T04 Constant-velocity KF/EKF and baseline B1
-- [x] T05 Event replay and fixed-lag OOSM (B3)
-- [x] T06 C1: timestamp-uncertainty covariance
-- [x] T07 Quality corruption, adaptive baseline, pilot results ([docs/results/t07-pilot.md](docs/results/t07-pilot.md))
-- [x] T08 First CARLA 0.9.16 recording replayed through the core (`scripts/carla_record.py`, `sentinel_x.carla_replay`)
-- [ ] T09 v0.1 release: plots, limitations, short clip
-
-Later: camera (YOLO, TensorRT), LiDAR clustering, radar DSP lab, C++ port,
-ROS 2 Jazzy, timing-fault isolation (H5).
+- [x] T00 to T08: foundation, preflight, schema, EKF, OOSM buffer, C1, B2,
+      pilot, first CARLA replay ([CHANGELOG](CHANGELOG.md))
+- [x] T09 v0.1 release
+- [ ] v0.2: detections from CARLA sensors (camera + detector, lidar clustering,
+      radar), field of view and occlusion, real data association
+- [ ] H5: isolate clock faults from noise degradation
+- [ ] v0.3: C++ port, ROS 2 Jazzy, Docker
 
 ## References
 
 - Y. Bar-Shalom, X. R. Li, T. Kirubarajan, *Estimation with Applications to
-  Tracking and Navigation*, Wiley, 2001 (CV model, Sec. 6.2.2).
+  Tracking and Navigation*, Wiley, 2001.
 - Y. Bar-Shalom, "Update with out-of-sequence measurements in tracking: exact
   solution", *IEEE Trans. Aerospace and Electronic Systems*, 38(3), 2002.
+  doi:10.1109/TAES.2002.1039398
+- C. Veibäck, G. Hendeby, F. Gustafsson, "Uncertain timestamps in linear state
+  estimation", *IEEE Trans. Aerospace and Electronic Systems*, 2018.
+  doi:10.1109/TAES.2018.2869648
+- R. K. Mehra, "On the identification of variances and adaptive Kalman
+  filtering", *IEEE Trans. Automatic Control*, 15(2), 1970.
+  doi:10.1109/TAC.1970.1099422
+- A. Dosovitskiy et al., "CARLA: An open urban driving simulator", *CoRL*, 2017.
