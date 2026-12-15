@@ -12,7 +12,7 @@ Typical use::
 from __future__ import annotations
 
 import zlib
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 import numpy as np
 
@@ -226,3 +226,33 @@ def default_scenario(
     return ScenarioConfig(
         duration=duration, targets=targets, sensors=sensors, faults=faults, seed=seed
     )
+
+
+def with_timestamp_jitter(
+    config: ScenarioConfig, jitter_std: float, speed_factor: float = 1.0
+) -> ScenarioConfig:
+    """Copy of ``config`` with every sensor's timestamp jitter set to
+    ``jitter_std`` seconds and every target's initial velocity multiplied by
+    ``speed_factor``.
+
+    Used by the C1 experiment (T06): timestamp errors only matter when
+    error x speed is comparable to the sensor noise, e.g. 30 ms at 24 m/s is
+    0.7 m, more than the camera's 0.5 m noise. The default scenario's 0.5 to
+    2 ms jitter is far too small to show anything.
+    """
+    if jitter_std < 0 or speed_factor <= 0:
+        raise ValueError("jitter_std must be >= 0 and speed_factor > 0")
+    sensors = tuple(replace(s, timestamp_jitter_std=jitter_std) for s in config.sensors)
+    targets = tuple(
+        replace(
+            t,
+            initial_state=(
+                t.initial_state[0],
+                t.initial_state[1],
+                t.initial_state[2] * speed_factor,
+                t.initial_state[3] * speed_factor,
+            ),
+        )
+        for t in config.targets
+    )
+    return replace(config, sensors=sensors, targets=targets)

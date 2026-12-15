@@ -118,6 +118,35 @@ def measurement_jacobian(model: str, x: np.ndarray, sensor_pos: np.ndarray) -> n
 
 
 # ---------------------------------------------------------------------------
+# C1: timestamp uncertainty as measurement noise (T06)
+# ---------------------------------------------------------------------------
+
+
+def timestamp_covariance(H: np.ndarray, x: np.ndarray, timestamp_std_ns: int) -> np.ndarray:
+    """Extra measurement covariance caused by an uncertain timestamp (C1).
+
+    If the true capture time is t + e with e ~ N(0, s^2), the target was
+    really at x(t + e) ~ x(t) + e * dx/dt. Through the measurement function
+    that shifts z by about e * J, with
+
+        J = dh/dt = H @ dx/dt = H @ [vx, vy, 0, 0]        (constant velocity)
+
+    so the measurement carries extra noise with covariance s^2 * J J^T.
+    A fast target or a large timing error inflates R ALONG the direction of
+    motion only, instead of everywhere (which is what +kappa does).
+
+    First order (ignores the uncertainty of v itself). v0.1 has a static ego
+    vehicle; with ego motion and rotation J gains extra terms (T08).
+    """
+    if timestamp_std_ns <= 0:
+        return np.zeros((H.shape[0], H.shape[0]))
+    s = ns_to_seconds(timestamp_std_ns)
+    dxdt = np.array([x[2], x[3], 0.0, 0.0])
+    J = H @ dxdt
+    return s * s * np.outer(J, J)
+
+
+# ---------------------------------------------------------------------------
 # Baseline tracker B1 (provided)
 # ---------------------------------------------------------------------------
 
@@ -183,12 +212,26 @@ class B1Tracker:
         sensors: Mapping[str, SensorSpec],
         q: float,
         init_velocity_std: float = 10.0,
+        timestamp_cov: bool = False,
+        r_scale: float = 1.0,
     ) -> None:
+        """
+        Args:
+            timestamp_cov: C1 (T06). Widen R by the event's DECLARED timestamp
+                uncertainty, see :func:`timestamp_covariance`.
+            r_scale: Baseline "+kappa": multiply every R by a constant. The
+                usual engineering fix ("just inflate the noise"), which C1
+                must beat to be worth anything.
+        """
         if q < 0:
             raise ValueError("q must be >= 0")
+        if r_scale <= 0:
+            raise ValueError("r_scale must be > 0")
         self.sensors = dict(sensors)
         self.q = q
         self.init_velocity_std = init_velocity_std
+        self.timestamp_cov = timestamp_cov
+        self.r_scale = r_scale
         self.tracks: dict[int, Track] = {}
         self.stats = B1Stats()
 
@@ -223,7 +266,10 @@ class B1Tracker:
         z_pred = measure(spec.model, x, sensor_pos)
         H = measurement_jacobian(spec.model, x, sensor_pos)
         angle = 1 if spec.model == "range_bearing" else None
-        x, P, nis = update(x, P, event.z_array, z_pred, H, spec.R, angle_index=angle)
+        R = self.r_scale * spec.R
+        if self.timestamp_cov:
+            R = R + timestamp_covariance(H, x, event.timestamp_std_ns)
+        x, P, nis = update(x, P, event.z_array, z_pred, H, R, angle_index=angle)
 
         track.x, track.P, track.t_ns = x, P, event.capture_time_ns
         available = event.arrival_time_ns if now_ns is None else now_ns
