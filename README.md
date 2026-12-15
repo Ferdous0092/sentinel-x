@@ -115,7 +115,7 @@ depends on a GPU, a simulator or ROS 2.
 - [x] T05 Event replay and fixed-lag OOSM (B3)
 - [x] T06 C1: timestamp-uncertainty covariance
 - [x] T07 Quality corruption, adaptive baseline, pilot results ([docs/results/t07-pilot.md](docs/results/t07-pilot.md))
-- [ ] T08 First CARLA 0.9.16 recording replayed through the core
+- [x] T08 First CARLA 0.9.16 recording replayed through the core (`scripts/carla_record.py`, `sentinel_x.carla_replay`)
 - [ ] T09 v0.1 release: plots, limitations, short clip
 
 Later: camera (YOLO, TensorRT), LiDAR clustering, radar DSP lab, C++ port,
