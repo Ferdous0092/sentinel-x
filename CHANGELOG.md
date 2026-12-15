@@ -16,6 +16,12 @@
   gating, Hungarian assignment (`sentinel_x.association`, numpy only),
   tentative/confirmed tracks with coasting, line-of-sight lidar noise with
   bias correction, CLEAR MOT metrics; `examples/carla_mot.py`.
+- T13c tracker: coast up to 1.5 s internally (`max_misses=15`), report
+  only tracks with a recent detection (`report_misses=1`), second matching
+  round within 3 m for lost tracks (`second_gate_m`); `MotTrack.last_detection`.
+  Chosen on dev runs: mean MOTA 64.7 % -> 68.1 %
+  (`docs/results/t13c-tracker-tuning.md`). Scripts:
+  `examples/diagnose_tracker.py`, `examples/tune_tracker.py`.
 - T13b lidar detector fix: heights are now measured from the road
   (`ground_z`, `estimate_ground_z`; the road is 0.6 m below the rig origin on
   Town10), grid cell 0.75 m, max length 14 m (buses, trucks), min points 3,
