@@ -108,9 +108,9 @@ The project is built in small tasks, each with written acceptance criteria
 depends on a GPU, a simulator or ROS 2.
 
 - [x] Simulator with clock and noise faults (part of T03)
-- [ ] T00 Repository foundation: decision log, requirements, hygiene check
-- [ ] T01 Machine preflight and Python environment
-- [ ] T02 Measurement schema with isolated ground truth
+- [x] T00 Repository foundation: decision log, requirements, hygiene check
+- [x] T01 Machine preflight and Python environment
+- [x] T02 Measurement schema with isolated ground truth
 - [ ] T04 Constant-velocity KF/EKF and baseline B1
 - [ ] T05 Event replay and fixed-lag OOSM (B3)
 - [ ] T06 C1: timestamp-uncertainty covariance

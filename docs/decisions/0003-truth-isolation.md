@@ -1,6 +1,6 @@
 # ADR-0003: Ground truth is isolated from the tracker
 
-- Status: Accepted (implementation in T02)
+- Status: Accepted (implemented in T02: `sentinel_x.events`)
 - Date: 2026-12-14
 - Task: T00
 
