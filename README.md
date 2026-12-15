@@ -13,12 +13,12 @@ what a tracker should do about that:
   instead of dropping them,
 - treat **timestamp uncertainty** as part of the measurement covariance (C1),
 - adapt the measurement noise online when a sensor degrades (B2),
-- and, next, tell a **timing fault** (wrong clock) apart from **sensor
-  degradation** (more noise) (hypothesis H5, see
+- tell a **timing fault** (wrong clock) apart from **sensor degradation**
+  (more noise), and correct the clock (C5, hypothesis H5, see
   [ADR-0005](docs/decisions/0005-contribution-registry.md)).
 
-**Status: v0.1.0.** A tested Python core (EKF, OOSM buffer, C1, adaptive noise,
-evaluation), a synthetic benchmark with paired seeds and a run manifest, and a
+**Status: v0.1.1.** A tested Python core (EKF, OOSM buffer, C1, adaptive noise,
+clock-fault isolation, evaluation), a synthetic benchmark with paired seeds and a run manifest, and a
 first replay of real CARLA 0.9.16 traffic. Every number below comes from a script
 in `examples/` that anyone can re-run.
 
@@ -80,7 +80,8 @@ Full table and run manifest: [docs/results/t07-pilot.md](docs/results/t07-pilot.
 
 The interesting failure: under the **clock** fault, the adaptive filter B2 decides
 the lidar has become **noisier** (noise multiplier 3.7 against 2.0 when clean). It
-cannot tell a wrong clock from a noisy sensor. That confusion is what H5 is about.
+cannot tell a wrong clock from a noisy sensor. That confusion is what H5 is about
+(result 5).
 
 ### 4. Real CARLA traffic (T08)
 
@@ -100,6 +101,40 @@ constant-velocity model does not match. C1 and B2 change nothing here, as
 expected: this run has small default jitter and no faults, so there is nothing
 for them to fix. Their evidence is the pilot above, not this run.
 
+### 5. Telling a wrong clock from a noisy sensor (T10)
+
+A clock that is off by δ makes the sensor report where the target was δ
+seconds earlier, so its innovations point **along the target's velocity** and
+grow with speed: y ≈ −J δ with J = H·velocity. Extra noise has no such
+pattern. C5 estimates δ per sensor by weighted least squares with forgetting
+(about 1 s of memory), compares it with the **median** of all sensors (the
+fused state is pulled a little towards a faulty sensor, which makes the
+correct ones look slightly early), flags a sensor when the offset is above
+5 ms and 4 standard errors, and then shifts its measurements back by δ.
+
+Same setup as the pilot, 5 paired seeds. Full tables:
+[docs/results/t10-isolation.md](docs/results/t10-isolation.md).
+
+| Scenario | Detected | False flags | Delay | Estimated offset | RMSE vs B3+C1+B2 |
+|---|---|---|---|---|---|
+| clean | n/a | 0.0 % | n/a | n/a | ±0 % |
+| camera noise ×4 | n/a | 0.0 % | n/a | n/a | ±0 % |
+| lidar clock +40 ms | 96 % | 0.0 % | 1.2 s | +34 ms | −8 % (5/5 seeds) |
+| lidar clock −40 ms | 97 % | 0.0 % | 1.1 s | −35 ms | −6 % (5/5) |
+| radar clock +40 ms | 98 % | 0.0 % | 1.1 s | +37 ms | −11 % (5/5) |
+| camera clock +40 ms | 92 % | 0.0 % | 0.7 s | +37 ms | −8 % (5/5) |
+| lidar drift 0 → 50 ms | 35 % | 0.0 % | 6.9 s | +19 ms | −3 % (5/5) |
+| camera noise + lidar clock | 48 % | 0.7 % | 1.7 s | +30 ms | −6 % (5/5) |
+
+"Detected" is the share of the faulty sensor's updates flagged from 1 s after
+the fault starts. Noise faults are never mistaken for clock faults, and NEES
+moves back towards 4 in every clock scenario. Two weak spots: a slow **drift**
+is only flagged once it has grown to about 35 ms, and when the camera is noisy
+**at the same time**, the median reference gets vaguer and the lidar fault is
+flagged only half the time. A version that weighted the median by precision
+was tried and rejected: the lidar is the most precise sensor, so it became the
+reference and the two correct sensors were blamed instead.
+
 ## Limitations (read before quoting any number)
 
 - **Sensors are synthetic, also in the CARLA run.** CARLA provides how the
@@ -117,6 +152,10 @@ for them to fix. Their evidence is the pilot above, not this run.
   uncertainty is wrong is not tested yet.
 - **Small pilot.** 5 seeds, 3 targets, one family of scenarios, no confidence
   intervals. The pilot shows direction, not statistical significance.
+- **C5 assumes a majority of correct clocks** (needs at least three sensors)
+  and one constant offset per sensor. Its threshold (5 ms, 4 standard errors)
+  was set on these same synthetic scenarios; a false-alarm rate on real data
+  is not established yet (`examples/carla_isolation.py` is the first check).
 - **Not new methods.** Fixed-lag OOSM handling (Bar-Shalom 2002), timestamp
   uncertainty in the covariance (Veibäck et al. 2018) and innovation-based noise
   adaptation (Mehra 1970) are established. This project is an engineering study
@@ -141,6 +180,7 @@ python examples/plot_tracking.py  # one scenario, B1 EKF
 python examples/compare_lag.py    # result 1
 python examples/compare_jitter.py # result 2 (about a minute)
 python examples/pilot.py          # result 3, rewrites docs/results/
+python examples/isolate_faults.py # result 5, rewrites docs/results/
 ```
 
 Result 4 needs CARLA 0.9.16 and its own Python environment (the core never
@@ -179,6 +219,7 @@ Ground truth lives in separate `TruthRecord`s that the trackers never see
 | +κ | constant inflation of R (the obvious hand-tuned fix for jitter) |
 | C1 | adds σₜ² J Jᵀ to R, where J is how far the target moves per second of timestamp error |
 | B2 | per-sensor noise multiplier, updated from the innovations (Mehra-style), clipped to [1, 100] |
+| C5 | per-sensor clock-offset estimate from innovations along J; flags and corrects a sensor whose offset stands out from the median |
 
 ### Simulator
 
@@ -196,6 +237,7 @@ src/sentinel_x/
   sim/                 synthetic targets, sensors, faults, scenarios
   events.py            measurement event schema, truth records, JSONL I/O
   ekf.py               EKF predict/update, C1, B2, tracker B1
+  fault_isolation.py   clock-offset estimation and isolation (C5)
   fixed_lag.py         fixed-lag reorder buffer B3
   evaluation.py        RMSE, NEES, NIS, current-time scoring
   carla_replay.py      CARLA recording -> simulator result
@@ -214,9 +256,9 @@ environment/           machine preflight and pinned versions
 - [x] T00 to T08: foundation, preflight, schema, EKF, OOSM buffer, C1, B2,
       pilot, first CARLA replay ([CHANGELOG](CHANGELOG.md))
 - [x] T09 v0.1 release
+- [x] T10 H5: isolate clock faults from noise degradation (C5, v0.1.1)
 - [ ] v0.2: detections from CARLA sensors (camera + detector, lidar clustering,
       radar), field of view and occlusion, real data association
-- [ ] H5: isolate clock faults from noise degradation
 - [ ] v0.3: C++ port, ROS 2 Jazzy, Docker
 
 ## References
