@@ -53,3 +53,34 @@ tracks 85 -> 52, 108 -> 71, 68 -> 55; recall (all cars) 84.9 -> 83.2 %,
   one pole cannot see those; more sensors (camera T14, radar T15) can.
 * Selected on dev data: expect the test score to be lower. Test seeds:
   10, 11, 12.
+
+## Test result (scored once, 2026-12-15)
+
+Fresh recordings run10, run11, run12 (seeds 10, 11, 12), recorded after the
+setting was fixed (main at `a5357e1`), scored once with `examples/carla_mot.py`:
+MOTA 54.4 %, 59.3 %, 69.0 % (mean 60.9 %, sd 7.5).
+
+Runs differ more from each other than the change being measured, so the
+effect of the tracker change is measured PAIRED: both frozen trackers on
+the same detections of all six test runs (`examples/compare_trackers.py`;
+nothing is selected from this table).
+
+| Test run | MOTA T13b -> T13c | Ghosts per frame | Identity switches |
+|---|---|---|---|
+| run7 | 61.0 -> 65.1 % (+4.1) | 2.97 -> 2.15 | 60 -> 79 |
+| run8 | 56.2 -> 59.7 % (+3.5) | 1.89 -> 1.17 | 66 -> 74 |
+| run9 | 58.1 -> 60.7 % (+2.5) | 2.77 -> 2.11 | 55 -> 52 |
+| run10 | 50.1 -> 54.4 % (+4.3) | 3.41 -> 2.56 | 50 -> 78 |
+| run11 | 50.9 -> 59.3 % (+8.4) | 3.96 -> 2.80 | 65 -> 63 |
+| run12 | 67.6 -> 69.0 % (+1.4) | 2.04 -> 1.52 | 62 -> 73 |
+| **mean** | **+4.0 points (6 of 6 better)** | lower in 6 of 6 | higher in 4 of 6 |
+
+* The dev gain (+3.4) held on test (+4.0), on every run.
+* Trade-off: fewer ghosts and far fewer tracks, but MORE identity switches
+  on 4 of 6 runs. Likely causes, not yet measured: hiding and re-showing
+  a coasting track (counted as a switch by CLEAR MOT) and the 3 m second
+  round handing a lost track to a neighbouring car. "confirm 4" had far
+  fewer switches on dev; identity-focused metrics (IDF1, HOTA) would judge
+  this better than MOTA.
+* Test runs have more detector ghosts (1.4 to 2.3 per frame) than dev runs.
+* Simulation only: one map, one pole, 30 s runs.
