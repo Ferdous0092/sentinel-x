@@ -17,6 +17,18 @@ Here it has to work that out itself, every frame:
    track survives ``max_misses`` missed frames by coasting on its
    prediction, which bridges short occlusions, then it is deleted.
 
+T13c additions (chosen on dev runs 1, 4, 5; see docs/results/t13c-tracker-tuning.md):
+
+* ``report_misses``: only REPORT confirmed tracks that had a detection in
+  the last ``report_misses`` frames. A track may coast for a long time
+  internally (to find its car again after an occlusion) without being
+  shown as a car where there is none.
+* ``second_gate_m``: a second, looser matching round. Detections left over
+  after the normal (Mahalanobis) match may join a confirmed track that got
+  nothing, if they are within this many metres of its prediction, before a
+  new track is born from them. A track that coasted for a while has drifted,
+  so the strict gate often misses its own car when it comes back.
+
 Measurement noise is not a circle: a roadside lidar is worse along the line
 of sight (it sees only the near side of a car) than sideways. R is therefore
 built in the radial/sideways directions of each detection and rotated, with
@@ -42,11 +54,13 @@ class MotConfig:
     gate: float = 9.21  # chi-square, 2 dof, 99 %
     confirm_hits: int = 3
     tentative_misses: int = 2
-    max_misses: int = 5
+    max_misses: int = 15  # T13c (was 5): 1.5 s of internal coasting to find the car again
     init_velocity_std: float = 10.0
     radial_std: float = 0.45
     sideways_std: float = 0.30
     radial_bias: float = 0.4  # detections are this much too close to the sensor
+    report_misses: int | None = 1  # T13c; None = report every confirmed track (T13)
+    second_gate_m: float | None = 3.0  # T13c; None = no second matching round (T13)
 
 
 @dataclass
@@ -59,6 +73,8 @@ class MotTrack:
     misses: int = 0
     confirmed: bool = False
     history: list[tuple[float, np.ndarray, bool]] = field(default_factory=list)  # t, x, matched
+    #: index of the detection used in the latest step, None if the track coasted
+    last_detection: int | None = None
 
 
 class MultiTargetTracker:
@@ -96,7 +112,9 @@ class MultiTargetTracker:
                 d2 = float(y @ np.linalg.solve(S, y))
                 if d2 <= c.gate:
                     cost[i, j] = d2
-        pairs = hungarian(cost)
+        pairs = list(hungarian(cost))
+        if c.second_gate_m is not None:
+            pairs += self._second_round(pairs, meas)
 
         matched_tracks = {i for i, _ in pairs}
         matched_dets = {j for _, j in pairs}
@@ -106,12 +124,14 @@ class MultiTargetTracker:
             trk.x, trk.P, _ = update(trk.x, trk.P, z, trk.x[:2], H, R)
             trk.hits += 1
             trk.misses = 0
+            trk.last_detection = j
             if trk.hits >= c.confirm_hits:
                 trk.confirmed = True
         survivors = []
         for i, trk in enumerate(self.tracks):
             if i not in matched_tracks:
                 trk.misses += 1
+                trk.last_detection = None
             trk.history.append((t, trk.x.copy(), i in matched_tracks))
             limit = c.max_misses if trk.confirmed else c.tentative_misses
             (survivors if trk.misses < limit else self.finished).append(trk)
@@ -123,11 +143,30 @@ class MultiTargetTracker:
             P0 = np.zeros((4, 4))
             P0[:2, :2] = R
             P0[2:, 2:] = np.eye(2) * c.init_velocity_std**2
-            trk = MotTrack(self._next_id, t, np.array([z[0], z[1], 0.0, 0.0]), P0)
+            trk = MotTrack(self._next_id, t, np.array([z[0], z[1], 0.0, 0.0]), P0, last_detection=j)
             trk.history.append((t, trk.x.copy(), True))
             self._next_id += 1
             self.tracks.append(trk)
-        return [trk for trk in self.tracks if trk.confirmed]
+        limit = c.report_misses
+        return [
+            trk for trk in self.tracks if trk.confirmed and (limit is None or trk.misses <= limit)
+        ]
+
+    def _second_round(self, pairs, meas) -> list[tuple[int, int]]:
+        """Leftover detections vs confirmed tracks that got nothing, by distance in metres."""
+        used_t = {i for i, _ in pairs}
+        used_d = {j for _, j in pairs}
+        rows = [i for i, t in enumerate(self.tracks) if t.confirmed and i not in used_t]
+        cols = [j for j in range(len(meas)) if j not in used_d]
+        if not rows or not cols:
+            return []
+        cost = np.full((len(rows), len(cols)), np.inf)
+        for a, i in enumerate(rows):
+            for b, j in enumerate(cols):
+                d = float(np.linalg.norm(meas[j][0] - self.tracks[i].x[:2]))
+                if d <= self.config.second_gate_m:
+                    cost[a, b] = d
+        return [(rows[a], cols[b]) for a, b in hungarian(cost)]
 
     @property
     def all_tracks(self) -> list[MotTrack]:

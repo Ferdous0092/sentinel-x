@@ -70,7 +70,9 @@ def _run(seed, miss=0.2, clutter=1.0, frames=50):
 def test_tracker_follows_two_cars_through_misses_and_clutter():
     tracker, m = _run(seed=1)
     assert m.idsw == 0
-    assert m.recall > 0.9
+    # coasting tracks are not reported (report_misses=1), so missed frames
+    # cost recall; the identity survives them (idsw == 0)
+    assert m.recall >= 0.85
     assert m.mota > 0.8
     assert m.motp < 0.5
     long_tracks = [trk for trk in tracker.all_tracks if trk.confirmed and len(trk.history) > 30]
@@ -102,3 +104,43 @@ def test_clear_mot_counts():
     assert (m.gt, m.fn, m.fp, m.idsw, m.matches) == (4, 2, 1, 1, 2)
     assert m.mota == pytest.approx(1 - 4 / 4)
     assert m.motp == pytest.approx(0.35)
+
+
+def test_track_remembers_which_detection_it_used():
+    tracker = MultiTargetTracker(MotConfig())
+    tracker.step(0.0, np.array([[10.0, 0.0], [0.0, 20.0]]))
+    (a, b) = tracker.tracks
+    assert (a.last_detection, b.last_detection) == (0, 1)
+    tracker.step(0.1, np.array([[0.0, 20.1]]))  # only the second car seen
+    assert b.last_detection == 0
+    assert a.last_detection is None  # coasted
+
+
+def _straight_then(config, jump, hidden=3, frames=40):
+    """One car driving +x at 5 m/s, 20 m from the pole; after frame 20 it is
+    hidden for ``hidden`` frames and comes back ``jump`` metres further ahead
+    than predicted (it sped up while hidden). Along x is SIDEWAYS for the pole
+    here, the lidar's precise direction, so the strict gate is tight."""
+    tracker = MultiTargetTracker(config)
+    ids = []
+    for k in range(frames):
+        t = 0.1 * k
+        x = -10.0 + 5.0 * t + (jump if k >= 20 else 0.0)
+        dets = [] if 20 <= k < 20 + hidden else [[x, 20.0]]
+        confirmed = tracker.step(t, np.array(dets).reshape(-1, 2))
+        ids.append([c.track_id for c in confirmed])
+    return ids
+
+
+def test_second_round_finds_a_car_that_came_back_beside_its_prediction():
+    strict = _straight_then(MotConfig(q=0.05, max_misses=10, second_gate_m=None), jump=2.0)
+    loose = _straight_then(MotConfig(q=0.05, max_misses=10, second_gate_m=3.0), jump=2.0)
+    assert {i for frame in strict[30:] for i in frame} == {2}  # the car got a new identity
+    assert {i for frame in loose[5:] for i in frame} == {1}  # one identity all the way
+
+
+def test_report_misses_hides_coasting_tracks_but_keeps_them():
+    ids = _straight_then(MotConfig(max_misses=10, report_misses=1), jump=0.0, hidden=5)
+    assert ids[19] == [1] and ids[20] == [1]  # 0 and 1 misses: still reported
+    assert ids[21] == [] and ids[24] == []  # coasting longer: hidden
+    assert ids[25] == [1]  # found again, same identity
