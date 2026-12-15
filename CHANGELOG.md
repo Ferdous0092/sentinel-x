@@ -16,6 +16,12 @@
   gating, Hungarian assignment (`sentinel_x.association`, numpy only),
   tentative/confirmed tracks with coasting, line-of-sight lidar noise with
   bias correction, CLEAR MOT metrics; `examples/carla_mot.py`.
+- Audit A1: trackers take a target id per event instead of a truth record;
+  the oracle association lives in `sentinel_x.oracle` and is built outside
+  the tracker. `tests/test_truth_isolation.py` guards the tracker modules.
+  v0.1 results unchanged.
+- Audit A8: `B1Tracker(adapt_sensor_noise_only=True)` lets B2 scale only the
+  sensor's own noise (R = k R_sensor + R_timing). Off by default.
 
 ## v0.1.1 (2026-12-15)
 

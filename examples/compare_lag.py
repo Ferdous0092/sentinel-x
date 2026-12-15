@@ -18,6 +18,7 @@ from sentinel_x.ekf import B1Tracker, sensor_specs_from_config
 from sentinel_x.evaluation import score_current_time
 from sentinel_x.events import from_simulation, seconds_to_ns
 from sentinel_x.fixed_lag import FixedLagTracker
+from sentinel_x.oracle import oracle_association
 from sentinel_x.sim import default_scenario, simulate
 
 Q = 0.2
@@ -31,7 +32,9 @@ def evaluate(make_tracker):
     for seed in SEEDS:
         result = simulate(default_scenario(seed=seed))
         events, truth = from_simulation(result)
-        tracker = make_tracker(sensor_specs_from_config(result.config.sensors)).run(events, truth)
+        tracker = make_tracker(sensor_specs_from_config(result.config.sensors)).run(
+            events, oracle_association(truth)
+        )
         scores = [
             score_current_time(tracker.tracks[i], result.truth[i], Q, grid) for i in tracker.tracks
         ]

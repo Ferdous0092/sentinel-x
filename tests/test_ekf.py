@@ -16,6 +16,7 @@ from sentinel_x.ekf import (
 from sentinel_x.evaluation import score_track
 from sentinel_x.events import from_simulation
 from sentinel_x.measurement_models import measure
+from sentinel_x.oracle import oracle_association
 from sentinel_x.sim import default_scenario, simulate
 
 H_POS = np.array([[1.0, 0, 0, 0], [0, 1.0, 0, 0]])
@@ -111,7 +112,7 @@ def b1_run():
     result = simulate(default_scenario(seed=1))
     events, truth = from_simulation(result)
     tracker = B1Tracker(sensor_specs_from_config(result.config.sensors), q=0.2)
-    return result, truth, tracker.run(events, truth)
+    return result, truth, tracker.run(events, oracle_association(truth))
 
 
 def test_b1_tracks_every_target_consistently(b1_run):
@@ -135,3 +136,12 @@ def test_tracker_rejects_anything_but_events(b1_run):
     tracker = B1Tracker({"s": SensorSpec("position", (0.0, 0.0), (1.0, 1.0))}, q=0.1)
     with pytest.raises(TypeError):
         tracker.process({"z": (1.0, 2.0)}, next(iter(truth.values())))
+
+
+def test_tracker_refuses_truth_records(b1_run):
+    # A1 / ADR-0003: the tracker gets a target id, never a truth record
+    result, truth, _ = b1_run
+    events, _ = from_simulation(result)
+    tracker = B1Tracker(sensor_specs_from_config(result.config.sensors), q=0.2)
+    with pytest.raises(TypeError, match="truth record"):
+        tracker.process(events[0], truth[events[0].key])

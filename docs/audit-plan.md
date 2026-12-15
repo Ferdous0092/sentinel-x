@@ -33,11 +33,20 @@ interfaces, which is exactly what ADR-0003 is meant to prevent.
 The T13 tracker (`sentinel_x.mot`) takes detections only; truth is used
 only in the example scripts for scoring.
 
-**Fix.** Trackers accept events plus an *association* callable. The oracle
-becomes one explicit implementation (`OracleAssociation`, built from truth
-outside the tracker); `mot` provides the real one. No tracker module imports
+**Fix.** Trackers accept events plus an *association* (event key -> target
+id). The oracle is one explicit implementation,
+`sentinel_x.oracle.oracle_association(truth)`, built from truth outside the
+tracker; `mot` provides the real one. No tracker module imports
 `TruthRecord`. **Done when** a test imports every tracker module and fails if
 any of them references `TruthRecord`, and v0.1 results reproduce exactly.
+
+**Status: done (A1 zip).** `B1Tracker.process(event, target_id)` and
+`FixedLagTracker` take an int id and refuse a truth record with a
+`TypeError`. `tests/test_truth_isolation.py` checks the source of `ekf`,
+`fixed_lag`, `fault_isolation`, `association`, `mot` and `lidar_detection`
+for `TruthRecord`, the oracle module and `true_capture_time`. The T10
+isolation table regenerates identically. Still oracle: the v0.1 *results*
+use oracle association and say so; only T13 runs without it.
 
 ## A2 Frame-level shared errors
 
@@ -125,6 +134,26 @@ its multiplier mixes "sensor noisier" with "timing worse".
 **Fix.** `R = k * R_sensor + R_timestamp`, where B2 learns `k` only from the
 residual left after the timestamp part is accounted for. **Done when** a
 test with pure timestamp jitter shows `k` staying near 1.
+
+**Status: implemented as an option, partly met.**
+`B1Tracker(adapt_sensor_noise_only=True)`; the default stays the v0.1
+behaviour until results are regenerated under A10.
+Measured (seeds 1 to 3, 30 ms jitter, x3 speed, C1 on, fixed lag 150 ms):
+
+| | mixed (v0.1) | separated |
+|---|---|---|
+| camera k, noise x4 (true 16) | 13.3 | 16.0 |
+| camera k, clean | 1.1 | 1.2 |
+| lidar k, clean | 1.1 | 1.7 to 1.9 |
+| RMSE, noise x4 | 0.251 m | 0.252 m |
+
+Separation fixes the dilution for the camera. The lidar reading is not a
+bias: the raw per-update estimate averages 0.6, but the lidar's timing term
+is about 3.5 times its own noise, so each sample scatters with sd ~11 and
+the lower clip at 1 lifts the smoothed value. Adding velocity uncertainty
+to C1 did not change it (checked). This is an observability limit and goes
+into A7: `k` is only learnable where the sensor's own noise is a visible
+part of the innovation.
 
 ## A9 Stronger delayed-measurement baselines, bounded memory
 

@@ -7,6 +7,7 @@ from sentinel_x.ekf import measurement_jacobian, sensor_specs_from_config, times
 from sentinel_x.evaluation import score_current_time
 from sentinel_x.events import from_simulation, seconds_to_ns
 from sentinel_x.fixed_lag import FixedLagTracker
+from sentinel_x.oracle import oracle_association
 from sentinel_x.sim import default_scenario, simulate, with_timestamp_jitter
 
 MS = 1_000_000
@@ -48,7 +49,7 @@ def _run(config, **options):
     events, truth = from_simulation(result)
     tracker = FixedLagTracker(
         sensor_specs_from_config(result.config.sensors), Q, 150 * MS, **options
-    ).run(events, truth)
+    ).run(events, oracle_association(truth))
     grid = [seconds_to_ns(t) for t in np.arange(1.0, config.duration, 0.01)]
     scores = [
         score_current_time(tracker.tracks[i], result.truth[i], Q, grid) for i in tracker.tracks

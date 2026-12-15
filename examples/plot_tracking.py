@@ -17,6 +17,7 @@ import numpy as np
 from sentinel_x.ekf import B1Tracker, sensor_specs_from_config
 from sentinel_x.evaluation import score_track
 from sentinel_x.events import from_simulation, ns_to_seconds
+from sentinel_x.oracle import oracle_association
 from sentinel_x.sim import default_scenario, simulate
 
 result = simulate(default_scenario(seed=1))
@@ -51,7 +52,7 @@ for tid, traj in result.truth.items():
     )
 
 try:
-    tracker = B1Tracker(specs, q=0.2).run(events, truth)
+    tracker = B1Tracker(specs, q=0.2).run(events, oracle_association(truth))
 except NotImplementedError as exc:
     tracker = None
     print(f"EKF not finished yet ({exc}); plotting truth and measurements only.")
