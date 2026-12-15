@@ -16,6 +16,12 @@
   gating, Hungarian assignment (`sentinel_x.association`, numpy only),
   tentative/confirmed tracks with coasting, line-of-sight lidar noise with
   bias correction, CLEAR MOT metrics; `examples/carla_mot.py`.
+- T13b lidar detector fix: heights are now measured from the road
+  (`ground_z`, `estimate_ground_z`; the road is 0.6 m below the rig origin on
+  Town10), grid cell 0.75 m, max length 14 m (buses, trucks), min points 3,
+  optional finer background grid. Chosen on dev runs 1, 4, 5: mean MOTA
+  31 % -> 65 % (`docs/results/t13b-detector-tuning.md`). Diagnosis and
+  tuning scripts: `examples/diagnose_ghosts.py`, `examples/tune_detector.py`.
 - Audit A1: trackers take a target id per event instead of a truth record;
   the oracle association lives in `sentinel_x.oracle` and is built outside
   the tracker. `tests/test_truth_isolation.py` guards the tracker modules.

@@ -7,6 +7,7 @@ from sentinel_x.lidar_detection import (
     LidarBackground,
     LidarDetectorConfig,
     detect_cars,
+    estimate_ground_z,
     fit_box,
     grid_clusters,
 )
@@ -93,14 +94,23 @@ def _static(rng):
 
 def test_background_frees_a_car_parked_against_a_wall():
     rng = np.random.default_rng(3)
-    bg = LidarBackground.build(_static(rng) for _ in range(10))
+    c = LidarDetectorConfig(background_cell=0.5)  # a 1 m mask would eat the car's far side
+    bg = LidarBackground.build((_static(rng) for _ in range(10)), c)
     car = _car(0.0, 23.6, 0.0, rng)  # 0.45 m from the wall: one blob without background
     scene = np.vstack([_static(rng), car])
-    assert detect_cars(scene) == []  # car + wall is too long to be a car
-    dets = detect_cars(scene, background=bg)
+    assert detect_cars(scene, c) == []  # car + wall is too long to be a car
+    dets = detect_cars(scene, c, background=bg)
     assert len(dets) == 1
     assert (dets[0].x, dets[0].y) == pytest.approx((0.0, 23.6), abs=0.5)
-    assert detect_cars(_static(rng), background=bg) == []
+    assert detect_cars(_static(rng), c, background=bg) == []
+
+
+def test_background_cell_defaults_to_the_cluster_cell():
+    rng = np.random.default_rng(5)
+    frames = [_static(rng) for _ in range(3)]
+    assert LidarBackground.build(iter(frames), LidarDetectorConfig(cell=1.0)).cell == 1.0
+    fine = LidarDetectorConfig(cell=1.0, background_cell=0.5)
+    assert LidarBackground.build(iter(frames), fine).cell == 0.5
 
 
 def test_background_needs_frames_and_ignores_rare_points():
@@ -111,3 +121,28 @@ def test_background_needs_frames_and_ignores_rare_points():
     bg = LidarBackground.build(frames)  # the car is in 1 of 10 frames: not background
     assert not bg.contains(_car(10.0, 0.0, 0.0, rng)).any()
     assert bg.contains(_static(rng)).mean() > 0.99
+
+
+def test_ground_z_shifts_every_height_limit():
+    # the same scene seen from a rig whose origin is 0.6 m above the road
+    rng = np.random.default_rng(3)
+    car = _car(10.0, 0.0, 0.0, rng, height=1.2)
+    lowered = car - [0.0, 0.0, 0.6]
+    assert detect_cars(car)
+    assert detect_cars(lowered) == []  # looks only 0.6 m tall: rejected
+    found = detect_cars(lowered, LidarDetectorConfig(ground_z=-0.6))
+    assert len(found) == 1
+    assert found[0].z_top == pytest.approx(detect_cars(car)[0].z_top)
+
+
+def test_estimate_ground_z_finds_the_road():
+    rng = np.random.default_rng(4)
+    frames = []
+    for _ in range(5):
+        road = np.column_stack(
+            [rng.uniform(-30, 30, 3000), rng.uniform(-30, 30, 3000), rng.normal(-0.6, 0.02, 3000)]
+        )
+        frames.append(np.vstack([road, _static(rng)]))
+    assert estimate_ground_z(frames) == pytest.approx(-0.6, abs=0.05)
+    with pytest.raises(ValueError):
+        estimate_ground_z([np.zeros((0, 3))])
