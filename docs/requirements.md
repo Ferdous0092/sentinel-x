@@ -10,7 +10,7 @@ evidence.
 |----|-------------|-------------------------|------|--------|
 | REQ-01 | Software-only; no physical sensor or board needed | Fresh clone + `pip install -e ".[dev]"` + `pytest` passes on Windows and Linux CI | T00, T01 | In progress |
 | REQ-02 | Correct coordinate and time conventions | Transform, sign and timestamp unit tests | T02, T08 | In progress (timestamps: T02) |
-| REQ-03 | Delayed observations handled with bounded history | Chronological-equivalence test and a measured lag budget | T05 | Open |
+| REQ-03 | Delayed observations handled with bounded history | Chronological-equivalence test and a measured lag budget | T05 | Done (T05: `tests/test_fixed_lag.py`, `examples/compare_lag.py`) |
 | REQ-04 | Calibrated uncertainty without oracle inputs | Held-out coverage and availability plots | T06, later C3 | Open |
 | REQ-05 | Warning reliability compared at matched operating points | Paired event-level miss vs false-warning curves | later C3 | Open |
 | REQ-06 | Actual computation delay and workload measured | Timing trace logs and replay comparison | later C4 | Open |

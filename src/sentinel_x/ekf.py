@@ -137,13 +137,20 @@ class SensorSpec:
 
 @dataclass
 class TrackPoint:
-    """The filter's belief right after one update."""
+    """The filter's belief right after one update.
+
+    ``t_ns`` is the time the belief is ABOUT (the measurement's timestamp).
+    ``available_ns`` is the time the belief EXISTS, i.e. when the fusion node
+    could first use it. For B1 that is the arrival time; a buffering tracker
+    produces it later. The difference is the staleness that T05 measures.
+    """
 
     t_ns: int
     x: np.ndarray
     P: np.ndarray
     nis: float
     event_key: tuple[str, int]
+    available_ns: int
 
 
 @dataclass
@@ -185,7 +192,11 @@ class B1Tracker:
         self.tracks: dict[int, Track] = {}
         self.stats = B1Stats()
 
-    def process(self, event: MeasurementEvent, truth: TruthRecord) -> None:
+    def process(
+        self, event: MeasurementEvent, truth: TruthRecord, now_ns: int | None = None
+    ) -> None:
+        """Use one event. ``now_ns`` is the fusion node's clock when the
+        event is processed; it defaults to the event's arrival time."""
         if not isinstance(event, MeasurementEvent):
             raise TypeError("the tracker accepts MeasurementEvent only")
         spec = self.sensors[event.sensor_id]
@@ -215,7 +226,8 @@ class B1Tracker:
         x, P, nis = update(x, P, event.z_array, z_pred, H, spec.R, angle_index=angle)
 
         track.x, track.P, track.t_ns = x, P, event.capture_time_ns
-        track.history.append(TrackPoint(event.capture_time_ns, x, P, nis, event.key))
+        available = event.arrival_time_ns if now_ns is None else now_ns
+        track.history.append(TrackPoint(event.capture_time_ns, x, P, nis, event.key, available))
         self.stats.updates += 1
 
     def run(
