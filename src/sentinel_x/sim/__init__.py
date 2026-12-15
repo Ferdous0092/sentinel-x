@@ -21,6 +21,7 @@ from sentinel_x.sim.scenario import (
     default_scenario,
     out_of_sequence_mask,
     simulate,
+    with_timestamp_jitter,
 )
 from sentinel_x.sim.sensors import Measurement, SensorConfig
 from sentinel_x.sim.trajectory import TargetConfig, Trajectory, simulate_trajectory
@@ -39,4 +40,5 @@ __all__ = [
     "out_of_sequence_mask",
     "simulate",
     "simulate_trajectory",
+    "with_timestamp_jitter",
 ]

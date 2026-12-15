@@ -32,11 +32,15 @@ class FixedLagTracker:
 
     oracle_association = True
 
-    def __init__(self, sensors: Mapping[str, SensorSpec], q: float, lag_ns: int) -> None:
+    def __init__(
+        self, sensors: Mapping[str, SensorSpec], q: float, lag_ns: int, **filter_options: object
+    ) -> None:
+        """``filter_options`` go to the inner :class:`B1Tracker`
+        (e.g. ``timestamp_cov=True`` for C1, ``r_scale=`` for +kappa)."""
         if lag_ns < 0:
             raise ValueError("lag_ns must be >= 0")
         self.lag_ns = lag_ns
-        self.inner = B1Tracker(sensors, q)
+        self.inner = B1Tracker(sensors, q, **filter_options)  # type: ignore[arg-type]
         # Heap entries: (capture_time_ns, sensor_id, sequence_id, event, truth).
         # sensor_id and sequence_id make the order exact when timestamps tie.
         self._heap: list[tuple[int, str, int, MeasurementEvent, TruthRecord]] = []
