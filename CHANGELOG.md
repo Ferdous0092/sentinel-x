@@ -12,6 +12,10 @@
   limits;
   `examples/lidar_detections.py` measures recall, precision and position
   error against the true boxes.
+- T13 multi-target tracking without oracle (`sentinel_x.mot`): Mahalanobis
+  gating, Hungarian assignment (`sentinel_x.association`, numpy only),
+  tentative/confirmed tracks with coasting, line-of-sight lidar noise with
+  bias correction, CLEAR MOT metrics; `examples/carla_mot.py`.
 
 ## v0.1.1 (2026-12-15)
 
