@@ -4,11 +4,11 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "sentinel-x"
-version = "0.1.0.dev0"
+version = "0.1.0"
 description = "Timing-aware multi-sensor tracking: OOSM handling and timing-fault isolation for automated driving."
 readme = "README.md"
 requires-python = ">=3.10"
-authors = [{ name = "Soaib Ferdous" }]
+authors = [{ name = "Mahin" }]
 dependencies = ["numpy>=1.24"]
 
 [project.optional-dependencies]
