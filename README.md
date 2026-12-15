@@ -114,7 +114,7 @@ depends on a GPU, a simulator or ROS 2.
 - [x] T04 Constant-velocity KF/EKF and baseline B1
 - [x] T05 Event replay and fixed-lag OOSM (B3)
 - [x] T06 C1: timestamp-uncertainty covariance
-- [ ] T07 Quality corruption, adaptive baseline, pilot results
+- [x] T07 Quality corruption, adaptive baseline, pilot results ([docs/results/t07-pilot.md](docs/results/t07-pilot.md))
 - [ ] T08 First CARLA 0.9.16 recording replayed through the core
 - [ ] T09 v0.1 release: plots, limitations, short clip
 
