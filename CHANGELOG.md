@@ -7,6 +7,16 @@
   `predict`, `update`) checked against the Python numbers; new CI job `cpp`
   (build with warnings as errors, format check, tests). Explainer:
   `docs/explainers/v03a-cpp-core.md`.
+- v0.3a step 2: C++ Hungarian algorithm (same tie-breaking as Python,
+  checked against brute force) and multi-target tracker (T13c rules, lidar
+  only), command-line tool `track_detections`, parity tests: C++ tests
+  compare with tracks written by the Python tracker
+  (`cpp/tests/fixtures/`, `sentinel_x.parity`, `tests/test_parity_fixture.py`);
+  `examples/export_detections.py` + `examples/compare_parity.py` do the same
+  on CARLA runs. Result (`docs/results/v03a-cpp-parity.md`): identical
+  tracks on dev runs 1, 4, 5 (same IDs in all 10,389 rows, differences
+  below 1.5e-14 m, same MOTA/IDF1/IDSW); tracker about 130x faster in C++
+  (12-17 us vs 1.6-2.3 ms per frame).
 
 ## v0.2.0 (2026-12-16)
 
