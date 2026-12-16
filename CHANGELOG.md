@@ -2,6 +2,16 @@
 
 ## Unreleased (v0.2)
 
+- T15b radar range rate as an extra EKF update (`sentinel_x.radar_tracking`):
+  radar detections are paired with existing tracks (3-D gate on position and
+  speed) and update only the range rate h = (d . v) / |d| (EKF with
+  Jacobian); the radar does not start tracks. `examples/radar_tracking.py`
+  compares lidar only with radar at 10 and 20 Hz, adding the track velocity
+  error (RMSE) to MOTA/IDF1.
+  Result (`docs/results/t15b-radar-tracking.md`): radar 10 Hz chosen on dev;
+  test seeds 16-18 (once): velocity error of cars in the radar view
+  1.96 -> 1.45 m/s (-26 %, 3/3 runs), all cars 1.48 -> 1.42 m/s,
+  MOTA/IDF1 unchanged (53.2 -> 53.4 %, 64.1 -> 64.6 %).
 - T15a radar detector (`sentinel_x.radar_detection`): Doppler filter
   (the pole is static, so the static world has zero radial velocity),
   range/height limits and single-linkage clustering on position and speed;
