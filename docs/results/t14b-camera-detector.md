@@ -45,3 +45,21 @@ CPU time 69-76 ms per image.
   detectors trained on whole objects.
 * Not a test result: the rule was set on these runs. Test seeds come next,
   scored once.
+
+## Test runs (seeds 13, 14, 15; recorded after the rule was frozen, scored once)
+
+| run | 0-15 m | 15-30 m | 30-60 m | all visible | false / image | parked / image |
+|---|---|---|---|---|---|---|
+| c4/run13 | 93.5 % (72/77) | 71.4 % (35/49) | 71.4 % (85/119) | 78.4 % (245) | 0.58 | 0.24 |
+| c4/run14 | 96.1 % (99/103) | 93.4 % (155/166) | 79.2 % (61/77) | 91.0 % (346) | 0.17 | 0.00 |
+| c4/run15 | 98.6 % (136/138) | 87.0 % (87/100) | 76.7 % (69/90) | 89.0 % (328) | 0.35 | 0.25 |
+
+Mean test recall at IoU 0.5: 86.1 % (range 78.4-91.0 %), dev 84.5 %. At
+IoU 0.3: 89.0 % (test) vs 87.8 % (dev). Close cars (0-15 m) 93.5-98.6 %;
+far cars (30-60 m) 71-79 %, a little lower than on dev (82-85 %).
+False detections 0.17-0.58 per image. CPU time 79-108 ms per image.
+
+The test result is in line with dev: no sign that the frozen scoring rule
+was fitted to the dev runs. Three runs from one pole in one town are a
+small sample; this is a simulation result with COCO weights, not a
+statement about real cameras.
