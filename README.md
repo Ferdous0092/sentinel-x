@@ -17,10 +17,20 @@ what a tracker should do about that:
   (more noise), and correct the clock (C5, hypothesis H5, see
   [ADR-0005](docs/decisions/0005-contribution-registry.md)).
 
-**Status: v0.1.1.** A tested Python core (EKF, OOSM buffer, C1, adaptive noise,
-clock-fault isolation, evaluation), a synthetic benchmark with paired seeds and a run manifest, and a
-first replay of real CARLA 0.9.16 traffic. Every number below comes from a script
-in `examples/` that anyone can re-run.
+**Status: v0.2.0.** Part 1 (v0.1): a tested Python core (EKF, OOSM buffer, C1,
+adaptive noise, clock-fault isolation, evaluation) and a synthetic benchmark
+with paired seeds and run manifests. Part 2 (v0.2): a full perception chain on
+**real CARLA 0.9.16 sensor data** from a roadside pole: lidar clustering,
+a YOLOX camera detector on four cameras, a Doppler radar detector,
+camera-lidar fusion and a multi-target tracker that finds its own
+associations. Every number below comes from a script in `examples/` that
+anyone can re-run.
+
+![v0.2 demo](docs/figures/v02_demo.png)
+
+*One frame of `examples/demo_video.py`: bird's-eye view (grey lidar, green true
+cars, red radar detections, coloured tracks with ID, class and velocity) and
+the four cameras with YOLOX boxes and the projected tracks.*
 
 ## Results
 
@@ -143,14 +153,102 @@ lidar fault, it is flagged on 44 % of updates and the error improves by only
 car about 14 cm, which is close to the sensor noise: little to detect, and
 little harm done.
 
+## Part 2: real CARLA sensors (v0.2)
+
+Setup for all results below: CARLA 0.9.16, Town10HD_Opt, 30 autopilot cars,
+30 s per run, a static pole 4 m high with a 32-channel 360° lidar, four
+cameras (960×540, 90°) and a 60°×10° radar. Every setting was chosen on
+**dev runs** (seeds 1, 4, 5) by a rule written down before running, then
+scored **once** on fresh test seeds that are never used again. Truth comes
+from CARLA and is used only for scoring.
+
+### 6. Lidar detection and multi-target tracking (T12, T13)
+
+Lidar points minus an empty-street background, grid clustering, car-size
+boxes, then a tracker with Mahalanobis gating, Hungarian assignment and
+track confirmation/coasting. No oracle: the tracker decides which detection
+belongs to which car.
+
+| Test seeds | MOTA | IDF1 | Note |
+|---|---|---|---|
+| 10, 11, 12 | 54.4 / 59.3 / 69.0 % (mean 60.9) | 61.9 / 65.5 / 73.0 % | final tracker (T13c) |
+| 7 to 12, paired | +4.0 points (6/6 runs) | +9.4 points (6/6) | T13c vs the earlier T13b tracker on the same detections |
+
+Background removal raised detector precision from 24 % to 97 % (dev). The
+biggest single fix was a bug: the road is 0.6 m below the rig origin, so the
+first height limits threw away most car points
+([docs/results/t13b-detector-tuning.md](docs/results/t13b-detector-tuning.md)).
+Tuning and identity metrics:
+[t13c](docs/results/t13c-tracker-tuning.md), [t13d](docs/results/t13d-idf1.md).
+
+### 7. Camera detector: YOLOX-S on four cameras (T14b)
+
+YOLOX-S (Apache-2.0) as ONNX in ONNX Runtime on the CPU, with letterbox,
+decoding and NMS written in NumPy. Scored against the true 3-D boxes
+projected into each image, with an occlusion rule frozen before the test.
+
+| | Recall (IoU 0.5) | False boxes per image | Time per image (CPU) |
+|---|---|---|---|
+| dev seeds 1, 4, 5 | 84.5 % | | |
+| test seeds 13, 14, 15 | **86.1 %** (78.4 to 91.0) | 0.17 to 0.58 | about 70 to 110 ms |
+
+[docs/results/t14b-camera-detector.md](docs/results/t14b-camera-detector.md)
+
+### 8. Camera-lidar fusion (T14c)
+
+Lidar boxes are projected into the cameras and matched to YOLOX boxes
+(Hungarian on IoU). Matched detections get the camera's class (car, bus,
+truck, motorcycle): **62 to 73 % of tracks get a class, tracking unchanged**
+(mean dev MOTA 68.1 % with and without). Two ideas were tested and **rejected**
+on dev: adding camera-only detections placed by flat-ground ranging (cars cut
+off at the image border get a wrong range and become ghosts) and dropping
+lidar detections no camera confirms (it also dropped real cars the camera
+missed). [docs/results/t14c-camera-lidar-fusion.md](docs/results/t14c-camera-lidar-fusion.md)
+
+### 9. Doppler radar (T15)
+
+The pole does not move, so the road and buildings have **zero** radial
+velocity: a Doppler filter removes all 282 clutter returns per frame on the
+empty street. The radar measures speed well (range-rate error 0.34 m/s) but
+position badly (1 to 1.5 m) and finds only about one moving car in five, so
+it does not start tracks; it adds a **range-rate EKF update**
+h = (d·v)/|d| to existing tracks.
+
+| Test seeds 16, 17, 18 | Lidar only | + radar (10 Hz) |
+|---|---|---|
+| Velocity error, cars in radar view | 1.96 m/s | **1.45 m/s** (−26 %, 3/3 runs) |
+| Velocity error, all cars | 1.48 m/s | 1.42 m/s (3/3 runs) |
+| MOTA / IDF1 | 53.2 / 64.1 % | 53.4 / 64.6 % |
+
+Dev showed only −8 % for cars in view; with 3 + 3 runs it is open whether
+that gap is the seeds or chance.
+[t15a](docs/results/t15a-radar-detector.md), [t15b](docs/results/t15b-radar-tracking.md)
+
 ## Limitations (read before quoting any number)
+
+### Part 2 (v0.2, CARLA sensors)
+
+- **One simulated town, one pole, 30 s runs**, 3 dev and 3 test runs per
+  step. Numbers differ a lot between seeds (lidar-only test MOTA 53 to 61 %
+  on different test sets); read them as direction, not as a benchmark.
+- **Simulation is kinder than reality.** No rain, glare, sensor noise
+  models beyond CARLA's, no calibration error, perfect time sync.
+- **Static sensors only.** A moving car would need ego-motion compensation,
+  also for the radar (the static world no longer has zero Doppler).
+- **Identity switches are still high** (about 40 to 80 per 30 s run) and the
+  far range (30 to 60 m) is where all detectors are weakest.
+- **Results 1 to 5 still use the synthetic sensors** below; the timing work
+  (C1, B2, C5) has not been re-run on the CARLA sensor pipeline yet.
+- **Python on the CPU, offline.** Not real-time; no C++, ROS 2 or TensorRT yet.
+
+### Part 1 (v0.1, synthetic sensors)
 
 - **Sensors are synthetic, also in the CARLA run.** CARLA provides how the
   vehicles move; detections are truth plus modelled noise, latency and jitter.
   No images, point clouds or detectors, no occlusion, no field of view, no
   clutter or false alarms.
-- **Oracle data association.** The tracker is told which target each detection
-  belongs to. Real association errors would change every number.
+- **Oracle data association** in results 1 to 5. The tracker is told which
+  target each detection belongs to (Part 2 drops this).
 - **2D constant-velocity model.** In the synthetic runs it matches the truth
   exactly (the favourable case). The CARLA run is the only test with model
   mismatch.
@@ -192,14 +290,30 @@ python examples/pilot.py          # result 3, rewrites docs/results/
 python examples/isolate_faults.py # result 5, rewrites docs/results/
 ```
 
-Result 4 needs CARLA 0.9.16 and its own Python environment (the core never
-imports CARLA):
+Results 4 and 6 to 9 need CARLA 0.9.16 and its own Python environment (the
+core never imports CARLA):
 
 ```bash
 # CARLA venv, simulator running:
 python scripts/carla_record.py --out data/carla/town10_seed1.csv --seed 1
 # project venv:
 python examples/carla_tracking.py data/carla/town10_seed1.csv
+```
+
+Part 2 (four cameras, lidar, radar; YOLOX-S ONNX in `models/`, see
+[docs/explainers/t14b-yolox-camera-detector.md](docs/explainers/t14b-yolox-camera-detector.md)):
+
+```bash
+# CARLA venv, simulator running: empty street once, then one run per seed
+python scripts/carla_record_sensors.py --out data/carla/c4/background --vehicles 0
+python scripts/carla_record_sensors.py --out data/carla/c4/run1 --seed 1
+# project venv:
+python -m pip install -e ".[dev,viz,camera,video]"
+python examples/carla_mot.py data/carla/c4/run1 data/carla/c4/background   # result 6
+python examples/camera_detections.py data/carla/c4/run1 data/carla/c4/background   # 7
+python examples/fuse_detections.py data/carla/c4/background data/carla/c4/run1     # 8
+python examples/radar_tracking.py data/carla/c4/background data/carla/c4/run1      # 9
+python examples/demo_video.py data/carla/c4/background data/carla/c4/run1         # video
 ```
 
 Recordings go to `data/`, which Git ignores; raw data is never committed
@@ -250,12 +364,21 @@ src/sentinel_x/
   fixed_lag.py         fixed-lag reorder buffer B3
   evaluation.py        RMSE, NEES, NIS, current-time scoring
   carla_replay.py      CARLA recording -> simulator result
+  carla_sensors.py     CARLA sensor recordings, frames, pinhole camera model
+  lidar_detection.py   background removal, clustering, car boxes
+  camera_detection.py  YOLOX in ONNX Runtime: letterbox, decoding, NMS
+  radar_detection.py   Doppler filter and clustering
+  fusion.py            camera-lidar matching, class labels
+  association.py       Hungarian algorithm
+  mot.py               multi-target tracker, CLEAR MOT and IDF1
+  radar_tracking.py    radar range-rate EKF update
 examples/              the scripts behind every result above
 scripts/               CARLA recorder, preflight, repository hygiene
 tests/                 pytest suite
 docs/results/          committed result tables with run manifests
 docs/figures/          the figures in this README
 docs/decisions/        decision log (ADRs)
+docs/explainers/       plain-language notes on every method
 docs/requirements.md   requirements and task list with acceptance criteria
 environment/           machine preflight and pinned versions
 ```
@@ -266,8 +389,9 @@ environment/           machine preflight and pinned versions
       pilot, first CARLA replay ([CHANGELOG](CHANGELOG.md))
 - [x] T09 v0.1 release
 - [x] T10 H5: isolate clock faults from noise degradation (C5, v0.1.1)
-- [ ] v0.2: detections from CARLA sensors (camera + detector, lidar clustering,
-      radar), field of view and occlusion, real data association
+- [x] v0.2: detections from CARLA sensors (lidar clustering, YOLOX on four
+      cameras, Doppler radar), camera-lidar fusion, real data association,
+      radar range rate in the tracker, demo video
 - [ ] v0.3: C++ port, ROS 2 Jazzy, Docker
 
 ## References

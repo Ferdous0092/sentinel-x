@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "sentinel-x"
-version = "0.1.1"
+version = "0.2.0"
 description = "Timing-aware multi-sensor tracking: OOSM handling and timing-fault isolation for automated driving."
 readme = "README.md"
 requires-python = ">=3.10"
@@ -19,6 +19,8 @@ viz = ["matplotlib>=3.8"]
 # Camera detector (T14b): YOLOX in ONNX Runtime. CPU build; for the GPU use
 # onnxruntime-gpu instead (needs matching CUDA/cuDNN).
 camera = ["onnxruntime>=1.18"]
+# Demo video (examples/demo_video.py): a bundled ffmpeg for matplotlib.
+video = ["imageio-ffmpeg>=0.5"]
 
 [tool.setuptools.packages.find]
 where = ["src"]
