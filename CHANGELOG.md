@@ -9,7 +9,8 @@
   boxes (recall by distance at IoU 0.5 and 0.3, false and parked-car
   detections). Explainer: `docs/explainers/t14b-yolox-camera-detector.md`.
   Dev runs 1, 4, 5: mean recall 84.5 % at IoU 0.5
-  (`docs/results/t14b-camera-detector.md`).
+  (`docs/results/t14b-camera-detector.md`); test seeds 13-15 (scored once):
+  86.1 %.
 - T14a camera geometry: `sentinel_x.carla_sensors.Camera` (pinhole
   projection rig frame -> pixels, `box_rect` for a car's 2-D image box),
   `from_rig` (inverse of `to_rig`), `TruthBox.height` and `corners_3d`;
