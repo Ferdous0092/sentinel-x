@@ -7,7 +7,14 @@ import json
 import numpy as np
 import pytest
 
-from sentinel_x.carla_sensors import SensorRun, TruthBox, radar_to_cartesian, to_rig
+from sentinel_x.carla_sensors import (
+    Camera,
+    SensorRun,
+    TruthBox,
+    from_rig,
+    radar_to_cartesian,
+    to_rig,
+)
 
 RIG = np.array([100.0, 50.0, 0.5])  # CARLA world location of the pole's foot
 
@@ -124,3 +131,76 @@ def test_truth_lookup_picks_nearest_tick(run):
 def test_missing_meta_is_a_clear_error(tmp_path):
     with pytest.raises(FileNotFoundError, match="meta.json"):
         SensorRun(tmp_path)
+
+
+def _pitch_yaw_matrix(pitch_deg, yaw_deg, location):
+    """CARLA-style sensor-to-world: yaw about z, then pitch (nose up = +)."""
+    p, y = np.radians(pitch_deg), np.radians(yaw_deg)
+    yaw = np.array([[np.cos(y), -np.sin(y), 0], [np.sin(y), np.cos(y), 0], [0, 0, 1]])
+    pitch = np.array([[np.cos(p), 0, -np.sin(p)], [0, 1, 0], [np.sin(p), 0, np.cos(p)]])
+    m = np.eye(4)
+    m[:3, :3] = yaw @ pitch
+    m[:3, 3] = location
+    return m
+
+
+def _camera(pitch_deg=0.0, yaw_deg=0.0):
+    K = np.array([[480.0, 0.0, 480.0], [0.0, 480.0, 270.0], [0.0, 0.0, 1.0]])
+    return Camera(K, 960, 540, _pitch_yaw_matrix(pitch_deg, yaw_deg, RIG + [0, 0, 4.0]), RIG)
+
+
+def test_from_rig_undoes_to_rig():
+    m = _pitch_yaw_matrix(-12.0, 35.0, RIG + [0, 0, 4.0])
+    pts = np.random.default_rng(0).uniform(-30, 30, size=(20, 3))
+    np.testing.assert_allclose(from_rig(to_rig(pts, m, RIG), m, RIG), pts, atol=1e-9)
+
+
+def test_point_straight_ahead_lands_in_the_image_centre():
+    cam = _camera()
+    uv, depth = cam.project(np.array([[20.0, 0.0, 4.0]]))  # 20 m ahead, at camera height
+    np.testing.assert_allclose(uv, [[480.0, 270.0]])
+    np.testing.assert_allclose(depth, [20.0])
+
+
+def test_right_is_right_and_down_is_down_in_the_image():
+    cam = _camera()
+    # rig -y = world +y = to the camera's right; z below the camera = lower in the image
+    uv, _ = cam.project(np.array([[20.0, -2.0, 4.0], [20.0, 0.0, 3.0]]))
+    np.testing.assert_allclose(uv[0], [480.0 + 480.0 * 2 / 20, 270.0])
+    np.testing.assert_allclose(uv[1], [480.0, 270.0 + 480.0 * 1 / 20])
+
+
+def test_tilted_camera_sees_the_road_point_it_looks_at_in_the_centre():
+    cam = _camera(pitch_deg=-12.0)
+    ahead = 4.0 / np.tan(np.radians(12.0))  # where the optical axis meets the road
+    uv, depth = cam.project(np.array([[ahead, 0.0, 0.0]]))
+    np.testing.assert_allclose(uv, [[480.0, 270.0]], atol=1e-6)
+    assert depth[0] == pytest.approx(np.hypot(ahead, 4.0))
+
+
+def test_box_rect_contains_the_projected_car_and_rejects_cars_behind():
+    cam = _camera(pitch_deg=-12.0)
+    car = TruthBox(1, 20.0, 0.0, 0.0, 0.0, 0.0, 4.5, 1.8, (0.0, 0.0), 1.5)
+    rect = cam.box_rect(car)
+    assert rect is not None
+    u0, v0, u1, v1 = rect
+    uv, _ = cam.project(np.array([[20.0, 0.0, 0.75]]))  # the box centre
+    assert u0 < uv[0, 0] < u1 and v0 < uv[0, 1] < v1
+    assert 0 <= u0 < u1 <= 959 and 0 <= v0 < v1 <= 539
+    behind = TruthBox(2, -20.0, 0.0, 0.0, 0.0, 0.0, 4.5, 1.8, (0.0, 0.0), 1.5)
+    assert cam.box_rect(behind) is None
+
+
+def test_box_rect_is_clipped_to_the_image():
+    cam = _camera()
+    car = TruthBox(1, 10.0, -12.0, 0.0, 0.0, 0.0, 4.5, 1.8, (0.0, 0.0), 1.5)  # far right
+    u0, _, u1, _ = cam.box_rect(car)
+    assert u1 == 959.0 and u0 < 959.0
+
+
+def test_truth_boxes_have_their_height(run):
+    (box,) = run.truth(0.0)
+    assert box.height == pytest.approx(1.6)  # 2 x extent z
+    corners = box.corners_3d(ground_z=-0.6)
+    assert corners[:4, 2].tolist() == [-0.6] * 4
+    np.testing.assert_allclose(corners[4:, 2], 1.0)

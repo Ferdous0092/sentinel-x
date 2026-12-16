@@ -2,6 +2,12 @@
 
 ## Unreleased (v0.2)
 
+- T14a camera geometry: `sentinel_x.carla_sensors.Camera` (pinhole
+  projection rig frame -> pixels, `box_rect` for a car's 2-D image box),
+  `from_rig` (inverse of `to_rig`), `TruthBox.height` and `corners_3d`;
+  `examples/view_camera_projection.py` overlays true boxes and lidar on a
+  CARLA image and checks the boxes against an empty-street image.
+  Explainer: `docs/explainers/t14a-camera-projection.md`.
 - T13d identity metric: `ClearMot` now also reports IDF1, ID recall and ID
   precision (Ristani et al., 2016) from the same updates, with a
   whole-run Hungarian pairing of true cars and tracks

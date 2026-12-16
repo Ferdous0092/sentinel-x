@@ -51,6 +51,7 @@ class TruthBox:
     length: float
     width: float
     center_offset: tuple[float, float]  # box centre relative to the actor origin, actor frame
+    height: float = 1.5  # box height (m); the box stands on the road
 
     def corners(self) -> np.ndarray:
         """(4, 2) footprint corners, counter-clockwise."""
@@ -59,6 +60,13 @@ class TruthBox:
         hl, hw = self.length / 2, self.width / 2
         local = np.array([[hl, hw], [-hl, hw], [-hl, -hw], [hl, -hw]]) + self.center_offset
         return local @ rot.T + [self.x, self.y]
+
+    def corners_3d(self, ground_z: float = 0.0) -> np.ndarray:
+        """(8, 3) box corners in the rig frame: 4 on the road, then 4 on the roof."""
+        foot = self.corners()
+        bottom = np.column_stack([foot, np.full(4, ground_z)])
+        top = np.column_stack([foot, np.full(4, ground_z + self.height)])
+        return np.vstack([bottom, top])
 
 
 class SensorRun:
@@ -93,6 +101,17 @@ class SensorRun:
         """(N, 3) lidar points in the rig frame."""
         return to_rig(frame.lidar[:, :3], self.sensor_to_world("lidar"), self.rig_location)
 
+    def camera(self) -> Camera:
+        """The pinhole camera model of this recording (T14)."""
+        intr = self.meta["camera_intrinsics"]
+        return Camera(
+            np.asarray(intr["K"], dtype=float),
+            int(intr["width"]),
+            int(intr["height"]),
+            self.sensor_to_world("camera"),
+            self.rig_location,
+        )
+
     def radar_points(self, frame: SensorFrame) -> np.ndarray:
         """(M, 3) radar detections in the rig frame (velocity is radial, see frame.radar)."""
         xyz = radar_to_cartesian(frame.radar)
@@ -112,7 +131,7 @@ class SensorRun:
         with (self.folder / "truth.csv").open(newline="", encoding="utf-8") as f:
             for r in csv.DictReader(f):
                 info = sizes[r["actor_id"]]
-                ex, ey, _ = info["extent_m"]
+                ex, ey, ez = info["extent_m"]
                 cx, cy, _ = info["box_center_m"]
                 out.setdefault(float(r["t_s"]), []).append(
                     TruthBox(
@@ -125,6 +144,7 @@ class SensorRun:
                         2 * ex,
                         2 * ey,
                         (cx, -cy),  # actor frame is left-handed too
+                        2 * ez,
                     )
                 )
         return out
@@ -141,6 +161,66 @@ def to_rig(points: np.ndarray, sensor_to_world: np.ndarray, rig_location: np.nda
     rel = world - rig_location
     rel[:, 1] *= -1.0
     return rel
+
+
+def from_rig(
+    points: np.ndarray, sensor_to_world: np.ndarray, rig_location: np.ndarray
+) -> np.ndarray:
+    """Rig-frame points (N, 3) -> sensor frame (N, 3); the inverse of ``to_rig``."""
+    rel = np.asarray(points, dtype=float).reshape(-1, 3).copy()
+    rel[:, 1] *= -1.0
+    world = rel + rig_location
+    rot, trans = sensor_to_world[:3, :3], sensor_to_world[:3, 3]
+    return (world - trans) @ rot  # rot is orthonormal, so its inverse is its transpose
+
+
+@dataclass(frozen=True)
+class Camera:
+    """Pinhole camera (T14): rig-frame points -> pixel coordinates.
+
+    CARLA's camera frame is x forward (depth), y right, z up. The image has
+    u to the right and v DOWN, so u = cx + f * y / x and v = cy - f * z / x.
+    """
+
+    K: np.ndarray  # 3x3 intrinsics [[f, 0, cx], [0, f, cy], [0, 0, 1]]
+    width: int
+    height: int
+    sensor_to_world: np.ndarray
+    rig_location: np.ndarray
+
+    def project(self, points_rig: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        """(N, 2) pixel coordinates (u, v) and (N,) depth in metres.
+
+        Points behind the camera get depth <= 0 and meaningless pixels: check
+        the depth before using them.
+        """
+        cam = from_rig(points_rig, self.sensor_to_world, self.rig_location)
+        depth = cam[:, 0]
+        safe = np.where(np.abs(depth) < 1e-9, 1e-9, depth)
+        u = self.K[0, 2] + self.K[0, 0] * cam[:, 1] / safe
+        v = self.K[1, 2] - self.K[1, 1] * cam[:, 2] / safe
+        return np.column_stack([u, v]), depth
+
+    def box_rect(self, box: TruthBox, ground_z: float = 0.0, min_depth: float = 1.0):
+        """The 2-D image rectangle (u0, v0, u1, v1) around a car's 3-D box.
+
+        None if part of the box is closer than ``min_depth`` (behind or
+        beside the camera) or the box is completely outside the image. A box
+        that is only partly in the image is clipped to the image border.
+        """
+        uv, depth = self.project(box.corners_3d(ground_z))
+        if np.any(depth < min_depth):
+            return None
+        u0, v0 = uv.min(axis=0)
+        u1, v1 = uv.max(axis=0)
+        if u1 < 0 or v1 < 0 or u0 >= self.width or v0 >= self.height:
+            return None
+        return (
+            float(max(u0, 0.0)),
+            float(max(v0, 0.0)),
+            float(min(u1, self.width - 1.0)),
+            float(min(v1, self.height - 1.0)),
+        )
 
 
 def radar_to_cartesian(radar: np.ndarray) -> np.ndarray:
