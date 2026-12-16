@@ -1,6 +1,10 @@
 # Changelog
 
-## Unreleased (v0.3)
+## v0.3.0 (2026-12-16)
+
+C++ and speed: the tracker ported to C++17 with exact parity, the whole
+v0.2 pipeline at 10 Hz on a laptop GPU (TensorRT fp16), and the lidar
+pipeline as ROS 2 nodes in a Docker image. README results 10-12.
 
 - v0.3a step 1: C++17 core in `cpp/` (CMake, Eigen, GoogleTest,
   clang-format): constant-velocity EKF (`transition`, `process_noise`,
