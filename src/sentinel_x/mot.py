@@ -84,21 +84,40 @@ class MultiTargetTracker:
         self.finished: list[MotTrack] = []
         self._next_id = 1
 
-    def measurement(self, z: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-        """Bias-corrected position and its R, rotated to the line of sight."""
+    def measurement(
+        self, z: np.ndarray, radial_std: float | None = None, radial_bias: float | None = None
+    ) -> tuple[np.ndarray, np.ndarray]:
+        """Bias-corrected position and its R, rotated to the line of sight.
+
+        ``radial_std`` / ``radial_bias`` override the lidar values from the
+        config for one detection (T14c: a camera-only detection, whose range
+        is much less certain than a lidar one).
+        """
         c = self.config
+        std = c.radial_std if radial_std is None else radial_std
+        bias = c.radial_bias if radial_bias is None else radial_bias
         r = float(np.hypot(*z))
         u = z / r if r > 1e-6 else np.array([1.0, 0.0])
-        z_corr = z + c.radial_bias * u
+        z_corr = z + bias * u
         rot = np.array([[u[0], -u[1]], [u[1], u[0]]])
-        R = rot @ np.diag([c.radial_std**2, c.sideways_std**2]) @ rot.T
+        R = rot @ np.diag([std**2, c.sideways_std**2]) @ rot.T
         return z_corr, R
 
-    def step(self, t: float, detections: np.ndarray) -> list[MotTrack]:
-        """Process one frame of (K, 2) detections at time ``t``; return confirmed tracks."""
+    def step(self, t: float, detections: np.ndarray, noise=None) -> list[MotTrack]:
+        """Process one frame of (K, 2) detections at time ``t``; return confirmed tracks.
+
+        ``noise``: optional list with one entry per detection, either None
+        (lidar values from the config) or (radial_std, radial_bias).
+        """
         c = self.config
         dets = np.asarray(detections, dtype=float).reshape(-1, 2)
-        meas = [self.measurement(z) for z in dets]
+        noise = [None] * len(dets) if noise is None else list(noise)
+        if len(noise) != len(dets):
+            raise ValueError("noise needs one entry per detection")
+        meas = [
+            self.measurement(z) if n is None else self.measurement(z, *n)
+            for z, n in zip(dets, noise, strict=True)
+        ]
 
         for trk in self.tracks:
             trk.x, trk.P = predict(trk.x, trk.P, t - trk.t, c.q)

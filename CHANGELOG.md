@@ -2,6 +2,16 @@
 
 ## Unreleased (v0.2)
 
+- T14c camera-lidar fusion at the detection level (`sentinel_x.fusion`):
+  lidar boxes projected into each camera and matched to YOLOX boxes
+  (Hungarian on IoU), camera class added to matched lidar detections,
+  optional ghost filter and camera-only detections with flat-ground ranging;
+  `MultiTargetTracker.step(..., noise=...)` takes per-detection radial noise.
+  `examples/fuse_detections.py` compares five inputs to the same tracker.
+  Explainer: `docs/explainers/t14c-camera-lidar-fusion.md`. Dev result:
+  class labels on 62-73 % of tracks with unchanged tracking; camera-only
+  detections and the ghost filter did not raise mean MOTA and are off
+  (`docs/results/t14c-camera-lidar-fusion.md`).
 - T14b camera detector: `sentinel_x.camera_detection` (YOLOX-S ONNX in ONNX
   Runtime; own letterbox, decoding, class-agnostic NMS and IoU in numpy;
   vehicle classes only), optional extra `camera`;
