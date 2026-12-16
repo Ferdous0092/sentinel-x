@@ -17,6 +17,18 @@
   tracks on dev runs 1, 4, 5 (same IDs in all 10,389 rows, differences
   below 1.5e-14 m, same MOTA/IDF1/IDSW); tracker about 130x faster in C++
   (12-17 us vs 1.6-2.3 ms per frame).
+- v0.3b speed work: `examples/time_pipeline.py` (per-stage timing),
+  YOLOX on the GPU via ONNX Runtime CUDA / TensorRT fp16
+  (`sentinel_x.camera_detection.PROVIDERS`, extras `camera-gpu` and
+  `camera-fast`), OpenCV resize + PNG reading (`letterbox(resize="opencv",
+  bgr=True)`), post-processing skips candidates below the threshold before
+  decoding (same result), separable numpy resize.
+  `examples/compare_detectors.py` checks that a faster setup finds the same
+  cars. Result (`docs/results/v03b-speed.md`): 402 -> 77 ms per frame on run1
+  (74-78 ms on dev runs 1, 4, 5, p95 81-86 ms; 27-33 ms without PNG
+  decoding) at 10 Hz on a laptop RTX 5060; detections unchanged (686 of 687
+  boxes paired, IoU 0.998). Not hard real-time. Explainer:
+  `docs/explainers/v03b-speed.md`.
 
 ## v0.2.0 (2026-12-16)
 

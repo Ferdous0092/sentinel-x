@@ -1,12 +1,15 @@
-# SENTINEL-X
+# FuseTrack
 
-[![CI](https://github.com/Ferdous0092/sentinel-x/actions/workflows/ci.yml/badge.svg)](https://github.com/Ferdous0092/sentinel-x/actions/workflows/ci.yml)
+[![CI](https://github.com/Ferdous0092/fusetrack/actions/workflows/ci.yml/badge.svg)](https://github.com/Ferdous0092/fusetrack/actions/workflows/ci.yml)
 
-**Timing-aware multi-sensor tracking for automated driving.**
+**Real-time camera-LiDAR-radar fusion and multi-object tracking for autonomous driving.**
+
+The Python package is still called `sentinel_x` (`import sentinel_x`): SENTINEL-X
+was the project's original working name.
 
 Real sensors do not deliver data instantly or in order. A camera pipeline with a
 neural-network detector may be 100 ms behind a radar, clocks drift when time sync
-fails, and a dirty sensor gets noisier without telling anyone. SENTINEL-X studies
+fails, and a dirty sensor gets noisier without telling anyone. FuseTrack studies
 what a tracker should do about that:
 
 - fuse **out-of-sequence measurements** (OOSM) with a fixed-lag reorder buffer
@@ -224,6 +227,35 @@ Dev showed only −8 % for cars in view; with 3 + 3 runs it is open whether
 that gap is the seeds or chance.
 [t15a](docs/results/t15a-radar-detector.md), [t15b](docs/results/t15b-radar-tracking.md)
 
+## Part 3: C++ and speed (v0.3)
+
+### 10. C++ tracker gives the same tracks as Python (v0.3a)
+
+The multi-target tracker, Hungarian algorithm and EKF were ported to C++17
+(Eigen, GoogleTest, own CI job). On the same detections, dev runs 1, 4, 5
+give **identical tracks** (same IDs in all 10,389 rows, differences below
+1.5e-14 m, same MOTA/IDF1) and the C++ tracker is about **130x faster**
+(12-17 us vs 1.6-2.3 ms per frame).
+[docs/results/v03a-cpp-parity.md](docs/results/v03a-cpp-parity.md)
+
+### 11. The whole pipeline at 10 Hz on a laptop GPU (v0.3b)
+
+Measured stage by stage first: 76 % of the 402 ms per frame was YOLOX
+pre-processing and the network, not the tracker. YOLOX moved to the GPU
+(ONNX Runtime CUDA, then a TensorRT fp16 engine), resizing to OpenCV, and
+post-processing skips hopeless candidates before decoding.
+
+| Dev runs 1, 4, 5 (RTX 5060 Laptop) | CPU baseline (run1) | Final (TensorRT fp16 + OpenCV) |
+|---|---|---|
+| Per frame, with PNG decoding | 402 ms | **74-78 ms** (p95 81-86 ms) |
+| Per frame, processing only | 336 ms | **27-33 ms** (p95 33-40 ms) |
+| YOLOX, 4 cameras | 324 ms | 20-22 ms |
+
+The faster detector finds the same cars (686 of 687 boxes paired, IoU
+0.998). This is fast enough on average for 10 Hz input on one laptop, **not
+hard real-time** (Windows + Python, no deadline guarantee, replay instead of
+live sensors). [docs/results/v03b-speed.md](docs/results/v03b-speed.md)
+
 ## Limitations (read before quoting any number)
 
 ### Part 2 (v0.2, CARLA sensors)
@@ -239,7 +271,9 @@ that gap is the seeds or chance.
   far range (30 to 60 m) is where all detectors are weakest.
 - **Results 1 to 5 still use the synthetic sensors** below; the timing work
   (C1, B2, C5) has not been re-run on the CARLA sensor pipeline yet.
-- **Python on the CPU, offline.** Not real-time; no C++, ROS 2 or TensorRT yet.
+- **Offline replay.** Results 6 to 9 come from recorded runs; the speed
+  result 11 is replay on one laptop GPU, not hard real-time, and there is
+  no ROS 2 integration yet.
 
 ### Part 1 (v0.1, synthetic sensors)
 
@@ -276,8 +310,8 @@ Python 3.12 is the reference version
 for the core.
 
 ```bash
-git clone https://github.com/Ferdous0092/sentinel-x.git
-cd sentinel-x
+git clone https://github.com/Ferdous0092/fusetrack.git
+cd fusetrack
 python3.12 -m venv .venv          # Windows: py -V:3.12 -m venv .venv
 source .venv/bin/activate         # Windows: .venv\Scripts\Activate.ps1
 python -m pip install -e ".[dev,viz]"
@@ -392,7 +426,9 @@ environment/           machine preflight and pinned versions
 - [x] v0.2: detections from CARLA sensors (lidar clustering, YOLOX on four
       cameras, Doppler radar), camera-lidar fusion, real data association,
       radar range rate in the tracker, demo video
-- [ ] v0.3: C++ port, ROS 2 Jazzy, Docker
+- [x] v0.3a: C++ tracker with parity tests
+- [x] v0.3b: real-time pipeline at 10 Hz (GPU, TensorRT fp16)
+- [ ] v0.3c: ROS 2 node, Docker
 
 ## References
 
