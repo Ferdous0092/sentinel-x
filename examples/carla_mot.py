@@ -13,6 +13,7 @@ Scored against the TRUE cars within 60 m with CLEAR MOT (2 m threshold):
 
 * detector alone: what share of cars has a detection in a given frame,
 * tracker: MOTA, MOTP, recall, ghosts (FP), identity switches,
+  IDF1 (for how much of the time each car kept ONE track, T13d),
 * both also for the "visible" cars only (at least 5 lidar points on them),
   because no sensor can see a car hidden behind a building.
 
@@ -102,6 +103,8 @@ print(f"position error (MOTP)     {d.motp:6.2f} m         {m.motp:6.2f} m")
 print()
 print(f"tracker MOTA:             {m.mota:6.1%}  (1 - (missed + ghosts + id switches) / cars)")
 print(f"identity switches:        {m.idsw}")
+print(f"tracker IDF1:             {m.idf1:6.1%}  (share of car-frames on the car's ONE main track)")
+print(f"  ID recall / precision:  {m.idr:6.1%} / {m.idp:.1%}")
 print(f"confirmed tracks started: {len(confirmed_tracks)} (for {len(truth_paths)} cars)")
 
 fig, ax = plt.subplots(figsize=(9, 9))

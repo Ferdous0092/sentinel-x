@@ -2,6 +2,14 @@
 
 ## Unreleased (v0.2)
 
+- T13d identity metric: `ClearMot` now also reports IDF1, ID recall and ID
+  precision (Ristani et al., 2016) from the same updates, with a
+  whole-run Hungarian pairing of true cars and tracks
+  (`ClearMot.identity_pairs`). Printed by `examples/carla_mot.py` and,
+  paired for both frozen trackers, by `examples/compare_trackers.py`.
+  Explainer: `docs/explainers/t13d-idf1.md`. Paired on test seeds 7-12:
+  T13c vs T13b tracker IDF1 +9.4 points on 6 of 6 runs, despite more
+  identity switches on 4 of 6 (`docs/results/t13d-idf1.md`).
 - T11 CARLA sensor recording: `scripts/carla_record_sensors.py` records
   lidar, radar and camera from a 4 m roadside pole plus true car boxes;
   `sentinel_x.carla_sensors` converts them into the rig frame;
