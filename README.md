@@ -1,15 +1,12 @@
-# FuseTrack
+# SENTINEL-X
 
-[![CI](https://github.com/Ferdous0092/fusetrack/actions/workflows/ci.yml/badge.svg)](https://github.com/Ferdous0092/fusetrack/actions/workflows/ci.yml)
+[![CI](https://github.com/Ferdous0092/sentinel-x/actions/workflows/ci.yml/badge.svg)](https://github.com/Ferdous0092/sentinel-x/actions/workflows/ci.yml)
 
 **Real-time camera-LiDAR-radar fusion and multi-object tracking for autonomous driving.**
 
-The Python package is still called `sentinel_x` (`import sentinel_x`): SENTINEL-X
-was the project's original working name.
-
 Real sensors do not deliver data instantly or in order. A camera pipeline with a
 neural-network detector may be 100 ms behind a radar, clocks drift when time sync
-fails, and a dirty sensor gets noisier without telling anyone. FuseTrack studies
+fails, and a dirty sensor gets noisier without telling anyone. SENTINEL-X studies
 what a tracker should do about that:
 
 - fuse **out-of-sequence measurements** (OOSM) with a fixed-lag reorder buffer
@@ -310,8 +307,8 @@ Python 3.12 is the reference version
 for the core.
 
 ```bash
-git clone https://github.com/Ferdous0092/fusetrack.git
-cd fusetrack
+git clone https://github.com/Ferdous0092/sentinel-x.git
+cd sentinel-x
 python3.12 -m venv .venv          # Windows: py -V:3.12 -m venv .venv
 source .venv/bin/activate         # Windows: .venv\Scripts\Activate.ps1
 python -m pip install -e ".[dev,viz]"
