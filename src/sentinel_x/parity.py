@@ -51,10 +51,14 @@ def read_detections(path: str | Path) -> list[Frame]:
     return frames
 
 
+def track_line(row: TrackRow) -> str:
+    """One reported track as a line of the tracks file (with newline)."""
+    t, i, x, y, vx, vy = row
+    return f"{_num(t)} {i} {_num(x)} {_num(y)} {_num(vx)} {_num(vy)}\n"
+
+
 def write_tracks(path: str | Path, rows: list[TrackRow]) -> None:
-    text = "".join(f"{_num(t)} {i} {_num(x)} {_num(y)} {_num(vx)} {_num(vy)}\n"
-                   for t, i, x, y, vx, vy in rows)  # fmt: skip
-    Path(path).write_text(text, encoding="utf-8")
+    Path(path).write_text("".join(track_line(row) for row in rows), encoding="utf-8")
 
 
 def read_tracks(path: str | Path) -> list[TrackRow]:

@@ -30,6 +30,18 @@
   boxes paired, IoU 0.998). Not hard real-time. Explainer:
   `docs/explainers/v03b-speed.md`.
 
+- v0.3c ROS 2 + Docker: ROS 2 package `ros2/sentinel_x_ros` (ROS 2 Lyrical
+  Luth) with nodes `replay` (CARLA recording -> `/lidar/points`),
+  `lidar_detector` (-> `/detections`) and `tracker` (-> `/tracks` markers,
+  optional parity track file), launch file `pipeline.launch.py`;
+  `Dockerfile` + `.dockerignore` (image from `ros:lyrical-ros-base`), new CI
+  job `docker` (build, ROS package tests, Python suite inside the image).
+  `parity.track_line`; `examples/compare_parity.py --other ros`. Result
+  (`docs/results/v03c-ros2-docker.md`): ROS 2 tracks identical to the
+  offline tracker on dev runs 1, 4, 5 (same IDs, same MOTA/IDF1/IDSW, no
+  frame lost); node callbacks 1.4-1.5 ms (detector) and 2.2-2.7 ms
+  (tracker) per frame. Explainer: `docs/explainers/v03c-ros2-docker.md`.
+
 ## v0.2.0 (2026-12-16)
 
 Real CARLA sensors: lidar, four cameras and radar from a roadside pole,
