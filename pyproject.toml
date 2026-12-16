@@ -19,6 +19,11 @@ viz = ["matplotlib>=3.8"]
 # Camera detector (T14b): YOLOX in ONNX Runtime. CPU build; for the GPU use
 # onnxruntime-gpu instead (needs matching CUDA/cuDNN).
 camera = ["onnxruntime>=1.18"]
+# Same detector on an NVIDIA GPU (v0.3 speed work). Install INSTEAD of "camera"
+# (uninstall onnxruntime first); pulls the CUDA and cuDNN runtime from pip.
+camera-gpu = ["onnxruntime-gpu[cuda,cudnn]>=1.21"]
+# OpenCV resize + PNG reading for the camera pipeline (v0.3 speed work), optional.
+camera-fast = ["opencv-python-headless>=4.8"]
 # Demo video (examples/demo_video.py): a bundled ffmpeg for matplotlib.
 video = ["imageio-ffmpeg>=0.5"]
 
