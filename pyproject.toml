@@ -43,3 +43,7 @@ target-version = "py310"
 [tool.ruff.lint]
 # E/F: pycodestyle + pyflakes, I: import order, B: bugbear, UP: modern syntax, NPY: numpy rules
 select = ["E", "F", "I", "B", "UP", "NPY"]
+
+[tool.ruff.lint.isort]
+# the ROS 2 package (ros2/, v0.3c) is ours too
+known-first-party = ["sentinel_x", "sentinel_x_ros"]

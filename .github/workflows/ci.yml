@@ -56,3 +56,20 @@ jobs:
       - run: cmake -S cpp -B build/cpp -G Ninja -DCMAKE_BUILD_TYPE=Release
       - run: cmake --build build/cpp
       - run: ctest --test-dir build/cpp --output-on-failure
+
+  docker:
+    # ROS 2 Lyrical image (v0.3c): build it, then run the ROS package tests and
+    # the whole Python test suite inside it (Ubuntu 26.04, Python 3.14).
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker build -t sentinel-x .
+      - name: ROS 2 package tests (message conversions)
+        run: docker run --rm sentinel-x
+      - name: Python tests inside the image
+        # the checkout belongs to the runner user, not to root in the container:
+        # tell git it is safe, or the hygiene test cannot list the files
+        run: >-
+          docker run --rm -v "$PWD:/repo:ro" -w /repo -e PYTHONDONTWRITEBYTECODE=1
+          -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0=/repo
+          sentinel-x python3 -m pytest -q -p no:cacheprovider tests

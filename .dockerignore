@@ -1,0 +1,11 @@
+# Only what the image needs goes into the Docker build (see Dockerfile).
+# Recordings, models, virtual environments and build output stay out:
+# data/ alone is many GB.
+*
+!pyproject.toml
+!README.md
+!LICENSE
+!src/
+!ros2/
+**/__pycache__
+**/*.pyc

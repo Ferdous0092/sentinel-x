@@ -253,6 +253,16 @@ The faster detector finds the same cars (686 of 687 boxes paired, IoU
 hard real-time** (Windows + Python, no deadline guarantee, replay instead of
 live sensors). [docs/results/v03b-speed.md](docs/results/v03b-speed.md)
 
+### 12. The lidar pipeline as ROS 2 nodes in Docker (v0.3c)
+
+Three ROS 2 nodes (Lyrical Luth) in one Docker image: `replay` publishes the
+recorded lidar at 10 Hz, `lidar_detector` publishes car positions, `tracker`
+publishes tracks for RViz. On dev runs 1, 4, 5 the ROS 2 pipeline gives the
+**same tracks as the offline tracker** (same IDs in every row, same MOTA and
+IDF1, no frame lost); the detector and tracker nodes need 1.4-2.7 ms per
+frame. Lidar only so far; the camera detector is not a ROS node yet.
+[docs/results/v03c-ros2-docker.md](docs/results/v03c-ros2-docker.md)
+
 ## Limitations (read before quoting any number)
 
 ### Part 2 (v0.2, CARLA sensors)
@@ -269,8 +279,8 @@ live sensors). [docs/results/v03b-speed.md](docs/results/v03b-speed.md)
 - **Results 1 to 5 still use the synthetic sensors** below; the timing work
   (C1, B2, C5) has not been re-run on the CARLA sensor pipeline yet.
 - **Offline replay.** Results 6 to 9 come from recorded runs; the speed
-  result 11 is replay on one laptop GPU, not hard real-time, and there is
-  no ROS 2 integration yet.
+  result 11 is replay on one laptop GPU, not hard real-time; the ROS 2
+  nodes (result 12) cover the lidar pipeline only.
 
 ### Part 1 (v0.1, synthetic sensors)
 
@@ -347,6 +357,16 @@ python examples/radar_tracking.py data/carla/c4/background data/carla/c4/run1   
 python examples/demo_video.py data/carla/c4/background data/carla/c4/run1         # video
 ```
 
+ROS 2 + Docker (result 12; Ubuntu or WSL 2 with Docker, no ROS install needed):
+
+```bash
+docker build -t sentinel-x .
+docker run --rm sentinel-x        # tests of the ROS package
+docker run --rm -v "$PWD/data:/data:ro" -v "$PWD/results:/results" sentinel-x \
+    ros2 launch sentinel_x_ros pipeline.launch.py run:=/data/carla/c4/run1 \
+    background:=/data/carla/c4/background
+```
+
 Recordings go to `data/`, which Git ignores; raw data is never committed
 ([ADR-0001](docs/decisions/0001-scope-tiers-and-software-only-core.md)).
 
@@ -403,6 +423,9 @@ src/sentinel_x/
   association.py       Hungarian algorithm
   mot.py               multi-target tracker, CLEAR MOT and IDF1
   radar_tracking.py    radar range-rate EKF update
+ros2/sentinel_x_ros/   ROS 2 nodes (replay, lidar detector, tracker), launch file
+cpp/                   C++17 core: EKF, Hungarian, tracker, GoogleTest
+Dockerfile             ROS 2 Lyrical image with SENTINEL-X (CI job docker)
 examples/              the scripts behind every result above
 scripts/               CARLA recorder, preflight, repository hygiene
 tests/                 pytest suite
@@ -425,7 +448,7 @@ environment/           machine preflight and pinned versions
       radar range rate in the tracker, demo video
 - [x] v0.3a: C++ tracker with parity tests
 - [x] v0.3b: real-time pipeline at 10 Hz (GPU, TensorRT fp16)
-- [ ] v0.3c: ROS 2 node, Docker
+- [x] v0.3c: ROS 2 nodes (lidar pipeline) in Docker
 
 ## References
 
