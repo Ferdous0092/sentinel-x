@@ -16,6 +16,9 @@ dependencies = ["numpy>=1.24"]
 dev = ["pytest>=7.4", "ruff>=0.5"]
 # Plots in examples/ (not needed by the core or CI).
 viz = ["matplotlib>=3.8"]
+# Camera detector (T14b): YOLOX in ONNX Runtime. CPU build; for the GPU use
+# onnxruntime-gpu instead (needs matching CUDA/cuDNN).
+camera = ["onnxruntime>=1.18"]
 
 [tool.setuptools.packages.find]
 where = ["src"]
