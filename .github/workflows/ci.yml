@@ -44,3 +44,15 @@ jobs:
         run: python examples/inspect_scenario.py
       - name: Smoke-test the preflight script (no GPU on CI runners)
         run: python scripts/preflight.py --ci
+
+  cpp:
+    # C++ core (v0.3): build with warnings as errors, then the GoogleTest suite.
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - run: sudo apt-get update && sudo apt-get install -y ninja-build libeigen3-dev libgtest-dev clang-format
+      - name: Formatting (clang-format, Google style)
+        run: clang-format --dry-run --Werror cpp/src/*.cpp cpp/include/sentinel/*.hpp cpp/tests/*.cpp
+      - run: cmake -S cpp -B build/cpp -G Ninja -DCMAKE_BUILD_TYPE=Release
+      - run: cmake --build build/cpp
+      - run: ctest --test-dir build/cpp --output-on-failure

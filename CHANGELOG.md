@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased (v0.3)
+
+- v0.3a step 1: C++17 core in `cpp/` (CMake, Eigen, GoogleTest,
+  clang-format): constant-velocity EKF (`transition`, `process_noise`,
+  `predict`, `update`) checked against the Python numbers; new CI job `cpp`
+  (build with warnings as errors, format check, tests). Explainer:
+  `docs/explainers/v03a-cpp-core.md`.
+
 ## v0.2.0 (2026-12-16)
 
 Real CARLA sensors: lidar, four cameras and radar from a roadside pole,
