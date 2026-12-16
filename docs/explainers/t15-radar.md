@@ -84,3 +84,57 @@ rate of the matched car and prints which one fits. T15b uses that sign.
 - Why can't radar alone track a stopped car here?
 - What does the radar measure that the lidar cannot? (Speed along the line
   of sight, in one frame, without differencing positions.)
+
+# T15b: using the radar speed in the tracker
+
+T15a showed that the radar measures speed very well (0.34 m/s) but position
+badly (1-1.5 m) and misses most cars. So the radar does **not** start
+tracks. It only gives existing lidar tracks one extra number: their range
+rate (`sentinel_x.radar_tracking.radar_update`).
+
+## The measurement model
+
+Track state x = [px, py, vx, vy], radar at s. With d = (px, py) - s and
+r = |d|:
+
+    h(x) = (d . v) / r          expected range rate
+
+h is not linear in the state (it divides by the distance), so the EKF uses
+its Jacobian, the slope of h for each state entry:
+
+    dh/dv = d / r                          (the line-of-sight direction)
+    dh/dp = (v - h d / r) / r              (turning the line of sight)
+
+The test `test_range_rate_and_jacobian` checks the Jacobian against small
+numeric steps (finite differences), the standard way to catch a wrong sign.
+
+## What one radar update can and cannot do
+
+It measures only the speed ALONG the line of sight. After a radar update
+the tracker knows that component well, but the sideways speed still comes
+from the lidar positions. For cars driving towards or away from the pole
+(most cars in front of it) that is the main component.
+
+## Pairing radar detections with tracks
+
+A detection must fit a track in position AND speed: one 3-D Mahalanobis
+distance with position noise 1.2 m along / 1.5 m across the line of sight
+(the T15a errors; detections are first moved 1.3 m outwards to correct the
+bias) and speed noise 0.35 m/s. Gate: chi-square, 3 degrees of freedom,
+99 % (11.34). Then the Hungarian method. Only the speed is used in the
+update; the position was only for pairing.
+
+## How it is judged
+
+`examples/radar_tracking.py` adds a new number: the **velocity error** of
+the reported tracks against the true car velocity (RMSE, m/s). The rule is
+written in the script before any run: the radar is used only if it lowers
+the mean dev velocity error without lowering mean dev MOTA by more than 0.5
+points; then the test seeds 16-18 are scored once.
+
+## Interview questions
+
+- Why is the radar update non-linear, and what is the Jacobian here?
+- Why not use the radar position too? (Its noise is 3-5 times the lidar's;
+  it would pull tracks towards the near face of the car.)
+- What can range rate not tell you? (The sideways speed.)
