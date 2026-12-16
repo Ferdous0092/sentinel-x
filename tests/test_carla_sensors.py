@@ -204,3 +204,35 @@ def test_truth_boxes_have_their_height(run):
     corners = box.corners_3d(ground_z=-0.6)
     assert corners[:4, 2].tolist() == [-0.6] * 4
     np.testing.assert_allclose(corners[4:, 2], 1.0)
+
+
+def test_four_camera_recording(tmp_path):
+    folder = _write_run(tmp_path / "run4")
+    meta = json.loads((folder / "meta.json").read_text(encoding="utf-8"))
+    names = ["camera", "camera_right", "camera_back", "camera_left"]
+    meta["cameras"] = names
+    K = [[480.0, 0.0, 480.0], [0.0, 480.0, 270.0], [0.0, 0.0, 1.0]]
+    meta["camera_intrinsics"] = {"width": 960, "height": 540, "fov_deg": 90.0, "K": K}
+    for name, yaw in zip(names, (0.0, 90.0, 180.0, 270.0), strict=True):
+        m = _pitch_yaw_matrix(0.0, yaw, RIG + [0, 0, 4.0])
+        meta["sensors"][name] = {"sensor_to_world": m.tolist()}
+        (folder / name).mkdir(exist_ok=True)
+        (folder / name / "000000.png").write_bytes(b"not really a png")
+    (folder / "meta.json").write_text(json.dumps(meta), encoding="utf-8")
+    run = SensorRun(folder)
+    assert run.camera_names == names
+    f0 = run.frame(0)
+    assert sorted(f0.camera_paths) == sorted(names)
+    assert f0.camera_path == folder / "camera" / "000000.png"
+    # CARLA yaw +90 looks along world +y, which is rig -y: the pole's right side
+    targets = {"camera": [20, 0, 4], "camera_right": [0, -20, 4], "camera_back": [-20, 0, 4],
+               "camera_left": [0, 20, 4]}  # fmt: skip
+    for name, point in targets.items():
+        uv, depth = run.camera(name).project(np.array([point], dtype=float))
+        np.testing.assert_allclose(uv, [[480.0, 270.0]], atol=1e-6)
+        assert depth[0] == pytest.approx(20.0)
+
+
+def test_old_recordings_have_one_camera(run):
+    assert run.camera_names == ["camera"]
+    assert list(run.frame(0).camera_paths) == ["camera"]

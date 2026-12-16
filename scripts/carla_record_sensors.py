@@ -12,7 +12,9 @@ sensors sit ``--height`` metres up, looking along the road:
 
 * lidar: 32 channels, 360 degrees, one full turn per tick,
 * radar: 60 x 10 degrees field of view, facing along the road,
-* camera: RGB, facing along the road and tilted down.
+* cameras: RGB, tilted down 12 deg. ``--cameras 4`` (default since T14)
+  mounts four 90 deg cameras (front, right, back, left), so together they
+  see all around, like the lidar; ``--cameras 1`` is the single T11 camera.
 
 Every sensor fires on every tick (``--dt`` = 0.05 s, 20 Hz), so all data of a
 tick belongs to the same instant. Lower sensor rates are made later by
@@ -25,7 +27,8 @@ Output folder (inside data/, which Git ignores):
     frames/000000.npz  per tick: t_s, lidar (N, 4) x y z intensity in the
                        LIDAR frame, radar (M, 4) depth azimuth altitude
                        velocity in the RADAR frame (raw, as CARLA gives them)
-    camera/000000.png  every --camera-every-th tick
+    camera/000000.png  every --camera-every-th tick (front camera)
+    camera_right/, camera_back/, camera_left/   the same, with --cameras 4
     meta.json          map, seed, rig, sensor settings, each sensor's 4x4
                        sensor-to-world matrix, camera intrinsics, and the
                        bounding-box size of every car
@@ -81,6 +84,13 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p.add_argument("--width", type=int, default=960)
     p.add_argument("--image-height", type=int, default=540)
     p.add_argument("--fov", type=float, default=90.0, help="camera horizontal field of view")
+    p.add_argument(
+        "--cameras",
+        type=int,
+        choices=(1, 4),
+        default=4,
+        help="1 = one camera facing --yaw (T11); 4 = front, right, back, left: 360 deg (T14)",
+    )
     return p.parse_args(argv)
 
 
@@ -121,6 +131,12 @@ def camera_blueprint(library, args):
     return bp
 
 
+# camera name -> extra yaw (deg). CARLA yaw turns clockwise seen from above,
+# so +90 looks to the RIGHT of the front camera. "camera" keeps the T11 name.
+CAMERA_NAMES = ("camera", "camera_right", "camera_back", "camera_left")
+CAMERA_YAW = {"camera": 0.0, "camera_right": 90.0, "camera_back": 180.0, "camera_left": 270.0}
+
+
 def matrix(transform) -> list[list[float]]:
     return [[float(v) for v in row] for row in transform.get_matrix()]
 
@@ -129,7 +145,9 @@ def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
     rng = random.Random(args.seed)
     (args.out / "frames").mkdir(parents=True, exist_ok=True)
-    (args.out / "camera").mkdir(parents=True, exist_ok=True)
+    cameras = CAMERA_NAMES[: args.cameras]
+    for name in cameras:
+        (args.out / name).mkdir(parents=True, exist_ok=True)
 
     client = carla.Client(args.host, args.port)
     client.set_timeout(30.0)
@@ -171,8 +189,12 @@ def main(argv: list[str] | None = None) -> int:
         mounts = {
             "lidar": (lidar_blueprint(library, args.dt), carla.Rotation(yaw=look)),
             "radar": (radar_blueprint(library), carla.Rotation(pitch=-5.0, yaw=look)),
-            "camera": (camera_blueprint(library, args), carla.Rotation(pitch=-12.0, yaw=look)),
         }
+        for name in cameras:
+            mounts[name] = (
+                camera_blueprint(library, args),
+                carla.Rotation(pitch=-12.0, yaw=look + CAMERA_YAW[name]),
+            )
         for name, (bp, rot) in mounts.items():
             actor = world.spawn_actor(bp, carla.Transform(top, rot))
             q: queue.Queue = queue.Queue()
@@ -221,6 +243,7 @@ def main(argv: list[str] | None = None) -> int:
             "duration_s": args.duration,
             "warmup_s": args.warmup,
             "camera_every": args.camera_every,
+            "cameras": list(cameras),
             "frame": "truth.csv: right-handed, origin at rig (road level), y = -y_carla",
             "sensors": {
                 name: {
@@ -281,7 +304,8 @@ def main(argv: list[str] | None = None) -> int:
                 radar=radar,
             )
             if k % args.camera_every == 0:
-                data["camera"].save_to_disk(str(args.out / "camera" / f"{k:06d}.png"))
+                for name in cameras:
+                    data[name].save_to_disk(str(args.out / name / f"{k:06d}.png"))
 
             for aid in actor_ids:
                 a = snap.find(aid)
@@ -324,7 +348,8 @@ def main(argv: list[str] | None = None) -> int:
     meta["rows"] = len(rows)
     (args.out / "meta.json").write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
     print(
-        f"wrote {n_ticks} frames, {len(list((args.out / 'camera').glob('*.png')))} images and "
+        f"wrote {n_ticks} frames, "
+        f"{sum(len(list((args.out / c).glob('*.png'))) for c in cameras)} images and "
         f"{len(rows)} truth rows to {args.out.as_posix()} ({wall:.0f} s wall time)"
     )
     return 0

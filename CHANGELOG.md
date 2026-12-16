@@ -8,6 +8,10 @@
   `examples/view_camera_projection.py` overlays true boxes and lidar on a
   CARLA image and checks the boxes against an empty-street image.
   Explainer: `docs/explainers/t14a-camera-projection.md`.
+  Four cameras (front, right, back, left; `--cameras 4`, new default of
+  `scripts/carla_record_sensors.py`) so the cameras see all around like
+  the lidar; `SensorRun.camera_names`, `SensorFrame.camera_paths`,
+  `SensorRun.camera(name)`. Old one-camera recordings still load.
 - T13d identity metric: `ClearMot` now also reports IDF1, ID recall and ID
   precision (Ristani et al., 2016) from the same updates, with a
   whole-run Hungarian pairing of true cars and tracks

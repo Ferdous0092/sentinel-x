@@ -54,3 +54,13 @@ both use the same (wrong) projection.
   rectangle. Later scoring must use only cars that are actually visible.
 * No lens distortion: CARLA's camera is an ideal pinhole. A real camera
   needs a calibration step (e.g. a checkerboard) first.
+
+## Why four cameras
+
+The first check on run1 showed the geometry is right, but the single
+camera looked down one street: about 1 visible car per image, mostly
+10-20 px small and far away, while the lidar sees about 13 cars all
+around. A detector cannot do much with that, and camera-lidar matching
+needs both sensors to see the same cars. Four 90 deg cameras turned by
+0, 90, 180 and 270 deg cover 360 deg, like the lidar. Real roadside units
+and cars use several cameras for the same reason.
