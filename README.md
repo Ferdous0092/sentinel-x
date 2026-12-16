@@ -17,13 +17,15 @@ what a tracker should do about that:
   (more noise), and correct the clock (C5, hypothesis H5, see
   [ADR-0005](docs/decisions/0005-contribution-registry.md)).
 
-**Status: v0.2.0.** Part 1 (v0.1): a tested Python core (EKF, OOSM buffer, C1,
+**Status: v0.3.0.** Part 1 (v0.1): a tested Python core (EKF, OOSM buffer, C1,
 adaptive noise, clock-fault isolation, evaluation) and a synthetic benchmark
 with paired seeds and run manifests. Part 2 (v0.2): a full perception chain on
 **real CARLA 0.9.16 sensor data** from a roadside pole: lidar clustering,
 a YOLOX camera detector on four cameras, a Doppler radar detector,
 camera-lidar fusion and a multi-target tracker that finds its own
-associations. Every number below comes from a script in `examples/` that
+associations. Part 3 (v0.3): the tracker in C++17 with exact parity, the
+pipeline at 10 Hz on a laptop GPU (TensorRT fp16), and the lidar pipeline as
+ROS 2 nodes in Docker. Every number below comes from a script in `examples/` that
 anyone can re-run.
 
 ![v0.2 demo](docs/figures/v02_demo.png)
