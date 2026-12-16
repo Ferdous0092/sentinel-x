@@ -21,7 +21,7 @@ from __future__ import annotations
 
 import csv
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 import numpy as np
@@ -35,7 +35,8 @@ class SensorFrame:
     t_s: float
     lidar: np.ndarray  # (N, 4) x, y, z, intensity in the lidar frame
     radar: np.ndarray  # (M, 4) depth, azimuth, altitude, velocity (m, rad, rad, m/s)
-    camera_path: Path | None  # PNG for this tick, if one was saved
+    camera_path: Path | None  # front camera PNG for this tick, if one was saved
+    camera_paths: dict[str, Path] = field(default_factory=dict)  # every camera's PNG (T14)
 
 
 @dataclass(frozen=True)
@@ -94,21 +95,27 @@ class SensorRun:
         path = self.frame_paths[index]
         with np.load(path) as data:
             t_s, lidar, radar = float(data["t_s"]), data["lidar"], data["radar"]
-        png = self.folder / "camera" / f"{path.stem}.png"
-        return SensorFrame(index, t_s, lidar, radar, png if png.is_file() else None)
+        pngs = {c: self.folder / c / f"{path.stem}.png" for c in self.camera_names}
+        pngs = {c: p for c, p in pngs.items() if p.is_file()}
+        return SensorFrame(index, t_s, lidar, radar, pngs.get("camera"), pngs)
+
+    @property
+    def camera_names(self) -> list[str]:
+        """Cameras in this recording: ["camera"] before T14, four with --cameras 4."""
+        return list(self.meta.get("cameras", ["camera"]))
 
     def lidar_points(self, frame: SensorFrame) -> np.ndarray:
         """(N, 3) lidar points in the rig frame."""
         return to_rig(frame.lidar[:, :3], self.sensor_to_world("lidar"), self.rig_location)
 
-    def camera(self) -> Camera:
-        """The pinhole camera model of this recording (T14)."""
+    def camera(self, name: str = "camera") -> Camera:
+        """The pinhole camera model of one camera of this recording (T14)."""
         intr = self.meta["camera_intrinsics"]
         return Camera(
             np.asarray(intr["K"], dtype=float),
             int(intr["width"]),
             int(intr["height"]),
-            self.sensor_to_world("camera"),
+            self.sensor_to_world(name),
             self.rig_location,
         )
 
