@@ -2,6 +2,15 @@
 
 ## Unreleased (v0.2)
 
+- T15a radar detector (`sentinel_x.radar_detection`): Doppler filter
+  (the pole is static, so the static world has zero radial velocity),
+  range/height limits and single-linkage clustering on position and speed;
+  `examples/radar_detections.py` scores it on dev runs (empty-street
+  clutter, recall by distance, precision, position errors, CARLA velocity
+  sign, range-rate error). Explainer: `docs/explainers/t15-radar.md`.
+  Dev result (`docs/results/t15a-radar-detector.md`): zero clutter after the
+  Doppler filter, range-rate error 0.34 m/s, but recall only 18.7 % and
+  position error 1-1.5 m, so radar is used for speed, not position.
 - T14c camera-lidar fusion at the detection level (`sentinel_x.fusion`):
   lidar boxes projected into each camera and matched to YOLOX boxes
   (Hungarian on IoU), camera class added to matched lidar detections,
