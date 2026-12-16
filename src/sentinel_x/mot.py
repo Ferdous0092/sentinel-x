@@ -188,6 +188,18 @@ class ClearMot:
     * MOTA = 1 - (FN + FP + IDSW) / number of truth objects (1 is perfect;
       it can be negative)
     * MOTP: mean distance of the matched pairs (m)
+
+    Identity metrics (Ristani et al., 2016), from the same updates:
+
+    * Each truth car is paired with AT MOST ONE track for the whole run (and
+      each track with at most one car), choosing the pairing that maximises
+      the number of frames in which the pair is within ``threshold``
+      (IDTP). Frames where a car is covered by any other track do not count.
+    * IDF1 = 2 IDTP / (truth car-frames + reported track-frames)
+    * IDR = IDTP / truth car-frames, IDP = IDTP / reported track-frames
+    * Unlike IDSW, which only counts the moment of a switch, IDF1 measures
+      for HOW LONG each car kept its main track: a car that switches once
+      halfway scores IDSW 1 but only 50 % identity recall.
     """
 
     threshold: float = 2.0
@@ -197,7 +209,9 @@ class ClearMot:
     idsw: int = 0
     matches: int = 0
     distance_sum: float = 0.0
+    hyp: int = 0
     _last: dict[int, int] = field(default_factory=dict)
+    _together: dict[tuple[int, int], int] = field(default_factory=dict)
 
     def update(self, gt_ids, gt_pos, hyp_ids, hyp_pos) -> dict[int, int]:
         """Score one frame; returns the pairing {truth id: track id}."""
@@ -223,7 +237,11 @@ class ClearMot:
                 self.idsw += 1
             self._last[gid] = hid
             self.distance_sum += float(dist[g, h])
+        for g, h in zip(*np.nonzero(dist <= self.threshold), strict=True):
+            key = (gt_ids[g], hyp_ids[h])
+            self._together[key] = self._together.get(key, 0) + 1
         self.gt += len(gt_ids)
+        self.hyp += len(hyp_ids)
         self.matches += len(pairs)
         self.fn += len(gt_ids) - len(pairs)
         self.fp += len(hyp_ids) - len(pairs)
@@ -240,3 +258,31 @@ class ClearMot:
     @property
     def recall(self) -> float:
         return self.matches / self.gt if self.gt else float("nan")
+
+    def identity_pairs(self) -> dict[int, int]:
+        """The whole-run pairing {truth id: track id} that maximises IDTP."""
+        if not self._together:
+            return {}
+        gts = sorted({g for g, _ in self._together})
+        hyps = sorted({h for _, h in self._together})
+        cost = np.full((len(gts), len(hyps)), np.inf)
+        for (g, h), n in self._together.items():
+            cost[gts.index(g), hyps.index(h)] = -n  # most frames together = lowest cost
+        return {gts[r]: hyps[c] for r, c in hungarian(cost)}
+
+    @property
+    def idtp(self) -> int:
+        return sum(self._together[p] for p in self.identity_pairs().items())
+
+    @property
+    def idf1(self) -> float:
+        total = self.gt + self.hyp
+        return 2 * self.idtp / total if total else float("nan")
+
+    @property
+    def idr(self) -> float:
+        return self.idtp / self.gt if self.gt else float("nan")
+
+    @property
+    def idp(self) -> float:
+        return self.idtp / self.hyp if self.hyp else float("nan")

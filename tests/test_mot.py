@@ -106,6 +106,55 @@ def test_clear_mot_counts():
     assert m.motp == pytest.approx(0.35)
 
 
+def test_idf1_is_perfect_for_one_steady_track():
+    m = ClearMot()
+    for k in range(10):
+        m.update([1, 2], [[k, 0], [k, 10]], [5, 6], [[k + 0.1, 0], [k, 10.2]])
+    assert (m.idsw, m.idtp) == (0, 20)
+    assert m.idf1 == pytest.approx(1.0)
+
+
+def test_idf1_punishes_a_switch_by_how_long_it_lasts():
+    """One car, track 7 for 5 frames, then track 8 for 5 frames: a single
+    identity switch costs MOTA only 1/10, but half the frames are on the
+    'wrong' track, so IDF1 is 0.5."""
+    m = ClearMot()
+    for k in range(10):
+        m.update([1], [[k, 0]], [7 if k < 5 else 8], [[k, 0.3]])
+    assert m.idsw == 1
+    assert m.mota == pytest.approx(0.9)
+    assert m.identity_pairs() in ({1: 7}, {1: 8})
+    assert m.idtp == 5
+    assert (m.idf1, m.idr, m.idp) == (pytest.approx(0.5),) * 3
+
+
+def test_idf1_counts_ghosts_and_misses():
+    m = ClearMot()
+    for k in range(4):  # car tracked, plus a ghost far away
+        m.update([1], [[k, 0]], [3, 4], [[k, 0.1], [40, 40]])
+    for k in range(4, 8):  # car missed
+        m.update([1], [[k, 0]], [], [])
+    assert (m.gt, m.hyp, m.idtp) == (8, 8, 4)
+    assert m.idr == pytest.approx(0.5)  # half the car-frames on its track
+    assert m.idp == pytest.approx(0.5)  # half the track-frames are the ghost
+    assert m.idf1 == pytest.approx(2 * 4 / 16)
+
+
+def test_identity_pairing_matches_brute_force():
+    rng = np.random.default_rng(3)
+    for _ in range(20):
+        m = ClearMot()
+        for _ in range(15):  # 3 cars near 4 tracks, positions shuffled
+            gt = rng.uniform(0, 4, size=(3, 2))
+            hyp = rng.uniform(0, 4, size=(4, 2))
+            m.update([1, 2, 3], gt, [10, 11, 12, 13], hyp)
+        best = max(
+            sum(m._together.get((g, h), 0) for g, h in zip([1, 2, 3], perm, strict=True))
+            for perm in itertools.permutations([10, 11, 12, 13], 3)
+        )
+        assert m.idtp == best
+
+
 def test_track_remembers_which_detection_it_used():
     tracker = MultiTargetTracker(MotConfig())
     tracker.step(0.0, np.array([[10.0, 0.0], [0.0, 20.0]]))

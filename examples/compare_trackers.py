@@ -11,6 +11,10 @@ It answers one question: on the SAME detections, how much does the T13c
 tracker change things compared with the T13b tracker? Runs differ a lot
 from each other, so comparing different runs (seeds 7-9 vs 10-12) cannot
 answer that; a paired comparison can.
+
+T13d adds IDF1: did the T13c changes (longer coasting, second matching
+round) make cars keep their identity for LONGER, even though the number
+of identity switches went up on 4 of 6 runs?
 """
 
 import sys
@@ -45,7 +49,7 @@ def score(run, c, background, config):
         m.update([b.actor_id for b in boxes], [b.corners().mean(axis=0) for b in boxes],
                  [x.track_id for x in confirmed], [x.x[:2] for x in confirmed])  # fmt: skip
     frames = len(range(0, len(run), 2))
-    return m.mota, m.fp / frames, m.idsw
+    return m.mota, m.fp / frames, m.idsw, m.idf1
 
 
 def main(argv):
@@ -55,17 +59,21 @@ def main(argv):
     empty_frames = [empty.lidar_points(empty.frame(k)) for k in range(0, len(empty), 2)]
     c = replace(LidarDetectorConfig(), ground_z=estimate_ground_z(empty_frames))
     background = LidarBackground.build(iter(empty_frames), c)
-    print(f"{'run':8s}" + "".join(f"  {name:>26s}" for name in TRACKERS) + "   MOTA change")
-    print(f"{'':8s}" + "  MOTA   ghosts/frame  IDSW    " * len(TRACKERS))
-    diffs = []
+    print(f"{'run':8s}" + "".join(f"  {name:>32s}" for name in TRACKERS) + "   change")
+    print(f"{'':8s}" + "   MOTA  ghosts/frame  IDSW   IDF1" * len(TRACKERS) + "     MOTA    IDF1")
+    diffs, id_diffs = [], []
     for folder in argv[2:]:
         run = SensorRun(folder)
         res = [score(run, c, background, cfg) for cfg in TRACKERS.values()]
-        cells = "".join(f"  {m:5.1%}  {g:12.2f}  {s:4d}    " for m, g, s in res)
+        cells = "".join(f"  {m:5.1%}  {g:12.2f}  {s:4d}  {i:5.1%}" for m, g, s, i in res)
         diffs.append(res[1][0] - res[0][0])
-        print(f"{Path(folder).name:8s}{cells}  {diffs[-1]:+6.1%}")
-    print(f"\nmean MOTA change (T13c - T13b), paired: {np.mean(diffs):+.1%} "
-          f"(min {min(diffs):+.1%}, max {max(diffs):+.1%})")  # fmt: skip
+        id_diffs.append(res[1][3] - res[0][3])
+        print(f"{Path(folder).name:8s}{cells}   {diffs[-1]:+6.1%}  {id_diffs[-1]:+6.1%}")
+    for name, d in (("MOTA", diffs), ("IDF1", id_diffs)):
+        better = sum(x > 0 for x in d)
+        print(f"mean {name} change (T13c - T13b), paired: {np.mean(d):+.1%} "
+              f"(min {min(d):+.1%}, max {max(d):+.1%}, "
+              f"better on {better} of {len(d)} runs)")  # fmt: skip
 
 
 if __name__ == "__main__":
