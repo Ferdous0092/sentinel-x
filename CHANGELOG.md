@@ -1,5 +1,16 @@
 # Changelog
 
+## v1.0.0 (2026-12-17)
+
+First complete version: no new algorithms, presentation only.
+
+- README: summary, key-results table, Docker and Python quickstart, tech
+  stack, roadmap of next steps; badges for release and license.
+- `docs/technical-report.md`: the whole project in one document (problem,
+  system, methods, evaluation protocol, results, limitations, lessons).
+- Author name in `pyproject.toml`: Soaib Ferdous. Version 1.0.0 (also the
+  ROS 2 package).
+
 ## v0.3.0 (2026-12-16)
 
 C++ and speed: the tracker ported to C++17 with exact parity, the whole

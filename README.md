@@ -1,13 +1,73 @@
 # SENTINEL-X
 
 [![CI](https://github.com/Ferdous0092/sentinel-x/actions/workflows/ci.yml/badge.svg)](https://github.com/Ferdous0092/sentinel-x/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/Ferdous0092/sentinel-x)](https://github.com/Ferdous0092/sentinel-x/releases)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 **Real-time camera-LiDAR-radar fusion and multi-object tracking for autonomous driving.**
 
+SENTINEL-X detects and tracks cars from a roadside sensor pole in the CARLA
+simulator: lidar clustering, a YOLOX camera detector on four cameras and a
+Doppler radar feed an EKF-based multi-target tracker. It runs at 10 Hz on a
+laptop GPU, has a C++17 tracker with exact parity to Python, and ships as
+ROS 2 nodes in a Docker image. Every number below comes from a script anyone
+can re-run, and is reported with its limits.
+
+![SENTINEL-X demo](docs/figures/v02_demo.png)
+
+*One frame of the demo video (`examples/demo_video.py`; full video on the
+[v0.2.0 release](https://github.com/Ferdous0092/sentinel-x/releases/tag/v0.2.0)):
+bird's-eye view (grey lidar, green true cars, red radar detections, coloured
+tracks with ID, class and velocity) and the four cameras with YOLOX boxes and
+the projected tracks.*
+
+## Key results
+
+| What | Result | Details |
+|---|---|---|
+| Multi-object tracking on CARLA sensor data | mean MOTA **53-61 %**, mean IDF1 64-67 % on two held-out test sets | results 6, 9 |
+| Radar range-rate update in the tracker | velocity error **−26 %** for cars in radar view (test runs) | result 9 |
+| Speed, whole pipeline at 10 Hz | **402 → 77 ms** per frame (p95 < 86 ms), RTX 5060 Laptop, TensorRT fp16, detections unchanged | result 11 |
+| C++17 tracker | **identical tracks** to Python (same IDs in 10,389 rows), ~130x faster | result 10 |
+| ROS 2 nodes in Docker | **identical tracks** to the offline pipeline, no frame lost, 1.4-2.7 ms per node | result 12 |
+| Clock faults vs noisy sensors (synthetic) | 40 ms clock faults flagged on 92-98 % of updates, **0 false flags** | result 5 |
+
+Test runs are recorded with seeds that were never used for tuning. Read the
+[limitations](#limitations-read-before-quoting-any-number) before quoting a
+number: one simulated town, one pole, 30 s runs, not hard real-time.
+
+## Try it
+
+With Docker (Linux or WSL 2), no ROS 2 install needed:
+
+```bash
+git clone https://github.com/Ferdous0092/sentinel-x.git && cd sentinel-x
+docker build -t sentinel-x .
+docker run --rm sentinel-x        # tests of the ROS 2 package
+```
+
+Python only:
+
+```bash
+python -m pip install -e ".[dev,viz]"
+pytest                            # 271 tests, also run in CI on Linux, Windows and in Docker
+python examples/plot_tracking.py
+```
+
+CARLA recordings, the GPU detector and every result: see [Reproduce](#reproduce).
+
+## Tech stack
+
+Python (NumPy, no ML framework in the core) · C++17 (Eigen, GoogleTest, CMake) ·
+ONNX Runtime + TensorRT (YOLOX-S, fp16) · OpenCV · ROS 2 Lyrical · Docker ·
+CARLA 0.9.16 · GitHub Actions (lint, tests on Linux and Windows, C++, Docker).
+
+## Why timing matters
+
 Real sensors do not deliver data instantly or in order. A camera pipeline with a
 neural-network detector may be 100 ms behind a radar, clocks drift when time sync
-fails, and a dirty sensor gets noisier without telling anyone. SENTINEL-X studies
-what a tracker should do about that:
+fails, and a dirty sensor gets noisier without telling anyone. Part 1 of
+SENTINEL-X studies what a tracker should do about that:
 
 - fuse **out-of-sequence measurements** (OOSM) with a fixed-lag reorder buffer
   instead of dropping them,
@@ -17,7 +77,7 @@ what a tracker should do about that:
   (more noise), and correct the clock (C5, hypothesis H5, see
   [ADR-0005](docs/decisions/0005-contribution-registry.md)).
 
-**Status: v0.3.0.** Part 1 (v0.1): a tested Python core (EKF, OOSM buffer, C1,
+**Status: v1.0.0.** Part 1 (v0.1): a tested Python core (EKF, OOSM buffer, C1,
 adaptive noise, clock-fault isolation, evaluation) and a synthetic benchmark
 with paired seeds and run manifests. Part 2 (v0.2): a full perception chain on
 **real CARLA 0.9.16 sensor data** from a roadside pole: lidar clustering,
@@ -25,14 +85,8 @@ a YOLOX camera detector on four cameras, a Doppler radar detector,
 camera-lidar fusion and a multi-target tracker that finds its own
 associations. Part 3 (v0.3): the tracker in C++17 with exact parity, the
 pipeline at 10 Hz on a laptop GPU (TensorRT fp16), and the lidar pipeline as
-ROS 2 nodes in Docker. Every number below comes from a script in `examples/` that
-anyone can re-run.
-
-![v0.2 demo](docs/figures/v02_demo.png)
-
-*One frame of `examples/demo_video.py`: bird's-eye view (grey lidar, green true
-cars, red radar detections, coloured tracks with ID, class and velocity) and
-the four cameras with YOLOX boxes and the projected tracks.*
+ROS 2 nodes in Docker. The full story in one document:
+[docs/technical-report.md](docs/technical-report.md).
 
 ## Results
 
@@ -310,7 +364,8 @@ frame. Lidar only so far; the camera detector is not a ROS node yet.
   uncertainty in the covariance (Veibäck et al. 2018) and innovation-based noise
   adaptation (Mehra 1970) are established. This project is an engineering study
   that implements, tests and compares them under timing faults.
-- **Python, offline.** Not real-time, no C++ and no ROS 2 yet.
+- **Python, offline.** Results 1 to 5 run offline in Python; speed, C++ and
+  ROS 2 came later (Part 3).
 
 ## Reproduce
 
@@ -451,6 +506,12 @@ environment/           machine preflight and pinned versions
 - [x] v0.3a: C++ tracker with parity tests
 - [x] v0.3b: real-time pipeline at 10 Hz (GPU, TensorRT fp16)
 - [x] v0.3c: ROS 2 nodes (lidar pipeline) in Docker
+- [x] v1.0: key results, Docker quickstart, technical report
+- [ ] Camera detector (YOLOX on the GPU) and radar as ROS 2 nodes (NVIDIA container toolkit)
+- [ ] C++ tracker as a ROS 2 node; RViz demo
+- [ ] Edge deployment on a Jetson Orin Nano Super (TensorRT on the board, FPS and latency)
+- [ ] Fewer identity switches; a moving ego vehicle (ego-motion compensation)
+- [ ] Timing faults (C1, B2, C5) on the CARLA sensor pipeline
 
 ## References
 

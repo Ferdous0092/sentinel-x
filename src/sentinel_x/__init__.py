@@ -5,4 +5,4 @@ mis-timestamped sensor data (``sentinel_x.sim``), and the motion and
 measurement models shared by the simulator and the filters.
 """
 
-__version__ = "0.3.0"
+__version__ = "1.0.0"

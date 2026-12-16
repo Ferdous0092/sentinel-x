@@ -6,7 +6,7 @@ PACKAGE = "sentinel_x_ros"
 
 setup(
     name=PACKAGE,
-    version="0.3.0",
+    version="1.0.0",
     packages=[PACKAGE],
     data_files=[
         ("share/ament_index/resource_index/packages", [f"resource/{PACKAGE}"]),
