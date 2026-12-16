@@ -1,7 +1,17 @@
 # Changelog
 
-## Unreleased (v0.2)
+## v0.2.0 (2026-12-16)
 
+Real CARLA sensors: lidar, four cameras and radar from a roadside pole,
+detectors for each, camera-lidar fusion, a multi-target tracker without
+oracle association, and radar range rate in the tracker. README results 6-9.
+
+- Demo video: `examples/demo_video.py` (bird's-eye view with lidar, true
+  cars, radar detections and tracks, plus the four cameras with YOLOX boxes
+  and projected tracks; MP4 + README still `docs/figures/v02_demo.png`).
+  New optional extra `video` (imageio-ffmpeg).
+- README rewritten for v0.2 (status, results 6-9, Part 2 limitations,
+  reproduce commands, layout, roadmap). Version 0.2.0.
 - T15b radar range rate as an extra EKF update (`sentinel_x.radar_tracking`):
   radar detections are paired with existing tracks (3-D gate on position and
   speed) and update only the range rate h = (d . v) / |d| (EKF with
