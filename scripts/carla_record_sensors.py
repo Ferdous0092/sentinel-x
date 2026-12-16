@@ -217,8 +217,9 @@ def main(argv: list[str] | None = None) -> int:
             if not response.error:
                 actor_ids.append(response.actor_id)
         print(
-            f"spawned {len(actor_ids)} of {args.vehicles} vehicles and 3 sensors at rig "
-            f"{args.rig} ({rig.x:.1f}, {rig.y:.1f}), {args.height:.1f} m up, facing {look:.0f} deg"
+            f"spawned {len(actor_ids)} of {args.vehicles} vehicles and {len(sensors)} sensors "
+            f"at rig {args.rig} ({rig.x:.1f}, {rig.y:.1f}), {args.height:.1f} m up, "
+            f"facing {look:.0f} deg"
         )
         if args.vehicles > 0 and not actor_ids:
             raise RuntimeError("no vehicle could be spawned")

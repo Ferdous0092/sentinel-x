@@ -2,6 +2,14 @@
 
 ## Unreleased (v0.2)
 
+- T14b camera detector: `sentinel_x.camera_detection` (YOLOX-S ONNX in ONNX
+  Runtime; own letterbox, decoding, class-agnostic NMS and IoU in numpy;
+  vehicle classes only), optional extra `camera`;
+  `examples/camera_detections.py` scores it against the projected true
+  boxes (recall by distance at IoU 0.5 and 0.3, false and parked-car
+  detections). Explainer: `docs/explainers/t14b-yolox-camera-detector.md`.
+  Dev runs 1, 4, 5: mean recall 84.5 % at IoU 0.5
+  (`docs/results/t14b-camera-detector.md`).
 - T14a camera geometry: `sentinel_x.carla_sensors.Camera` (pinhole
   projection rig frame -> pixels, `box_rect` for a car's 2-D image box),
   `from_rig` (inverse of `to_rig`), `TruthBox.height` and `corners_3d`;
