@@ -1,27 +1,30 @@
 # Technical and scientific audit plan (A1–A10)
 
-Requested after an independent review at commit `3d95781` (T12 merged,
-202 tests). Scope: check and fix weaknesses in the core and in the
-evaluation **before** any v0.2 result is stated in the README. Nothing that
-is already implemented is removed; fixes are added as options or new
+Written after an independent review at commit `3d95781` (T12 merged,
+202 tests). Scope: weaknesses in the core and in the evaluation. Nothing
+that is already implemented is removed; fixes are added as options or new
 versions, and old results stay reproducible from their tagged commits.
+
+A1 and A8 were done before v0.2. The v0.2 and v0.3 CARLA results use the
+dev/test protocol in `requirements.md` instead of waiting for the rest; the
+open items are listed in `roadmap.md`.
 
 Each item lists what the current code actually does (checked in the code,
 not assumed), why that matters, and the planned fix. "Done when" is the
 acceptance test.
 
-| ID | Topic | Severity | Planned task |
-|----|-------|----------|--------------|
-| A1 | Ground truth in operational interfaces | high | before v0.2 |
-| A2 | Frame-level shared timestamp and latency errors | high | before v0.2 |
-| A3 | Held-out evaluation of H5 | high | before v0.2 |
-| A4 | Alarm availability time and false-alarm scoring | high | before v0.2 |
-| A5 | Time-based forgetting | medium | with A3 |
-| A6 | Timestamp correction vs measurement-space compensation | medium | with A3 |
-| A7 | Observability limits of H5 | high | with A3 |
-| A8 | Separate adaptive noise from timestamp uncertainty | medium | before v0.2 |
-| A9 | Stronger delayed-measurement baselines, bounded memory | medium | v0.2/v0.3 |
-| A10 | Per-seed results, confidence intervals, CARLA metrics | high | before v0.2 |
+| ID | Topic | Severity | Status |
+|----|-------|----------|--------|
+| A1 | Ground truth in operational interfaces | high | Done (v0.2) |
+| A2 | Frame-level shared timestamp and latency errors | high | Open |
+| A3 | Held-out evaluation of H5 | high | Open |
+| A4 | Alarm availability time and false-alarm scoring | high | Open |
+| A5 | Time-based forgetting | medium | Open |
+| A6 | Timestamp correction vs measurement-space compensation | medium | Open |
+| A7 | Observability limits of H5 | high | Partly: slow traffic shown on CARLA, other cases open |
+| A8 | Separate adaptive noise from timestamp uncertainty | medium | Done as an option (v0.2) |
+| A9 | Stronger delayed-measurement baselines, bounded memory | medium | Open |
+| A10 | Per-seed results, confidence intervals, CARLA metrics | high | Partly: CARLA metrics stored in `docs/results/`; no per-seed CSV or intervals yet |
 
 ## A1 Ground-truth isolation
 
@@ -40,7 +43,7 @@ tracker; `mot` provides the real one. No tracker module imports
 `TruthRecord`. **Done when** a test imports every tracker module and fails if
 any of them references `TruthRecord`, and v0.1 results reproduce exactly.
 
-**Status: done (A1 zip).** `B1Tracker.process(event, target_id)` and
+**Status: done (v0.2).** `B1Tracker.process(event, target_id)` and
 `FixedLagTracker` take an int id and refuse a truth record with a
 `TypeError`. `tests/test_truth_isolation.py` checks the source of `ekf`,
 `fixed_lag`, `fault_isolation`, `association`, `mot` and `lidar_detection`
@@ -178,7 +181,9 @@ number in the README can be traced to a CSV row.
 
 ## Claims policy
 
-Until A1–A10 are closed, results are **preliminary**: simulated sensors or a
-single short CARLA recording, oracle association in v0.1, tuned and tested
-on the same data for H5. The project does not claim worldwide novelty; the
-methods it builds on are cited in the README.
+The timing results (README results 1 to 5) stay preliminary until A2 to A7
+and A10 are closed: synthetic sensors, oracle association, and C5 tuned and
+tested on the same seeds. The README says so next to those results. The
+CARLA results (6 to 12) follow the dev/test protocol but come from 3 test
+runs per step without confidence intervals. The project claims no new
+methods; the methods it builds on are cited in the README.

@@ -3,7 +3,7 @@
 #   cmake --build build/cpp
 #   ctest --test-dir build/cpp --output-on-failure
 cmake_minimum_required(VERSION 3.22)
-project(sentinel_cpp VERSION 0.3.0 LANGUAGES CXX)
+project(sentinel_cpp VERSION 1.0.1 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)

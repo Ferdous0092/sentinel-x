@@ -1,4 +1,4 @@
-"""Baseline B3: a fixed-lag reordering buffer in front of the EKF (T05).
+"""Baseline B3: a fixed-lag reordering buffer in front of the EKF.
 
 Problem: messages arrive out of order (a slow camera next to a fast radar).
 B1 throws a message away when its timestamp is older than the filter's

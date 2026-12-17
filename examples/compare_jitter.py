@@ -74,14 +74,16 @@ for name in TRACKERS:
     ax1.plot(JITTERS_MS, [r for r, _ in table[name]], "o-", label=name)
     ax2.plot(JITTERS_MS, [n for _, n in table[name]], "o-", label=name)
 ax1.set(
-    xlabel="timestamp jitter, 1 sigma (ms)", ylabel="position error NOW, RMSE (m)", title="Accuracy"
+    xlabel="timestamp jitter, 1 sigma (ms)",
+    ylabel="current-time position error, RMSE (m)",
+    title="Accuracy",
 )
 ax2.axhline(4.0, color="black", ls=":", lw=1, label="ideal (4)")
 ax2.set(
     xlabel="timestamp jitter, 1 sigma (ms)",
     ylabel="mean NEES",
     yscale="log",
-    title="Honesty of the uncertainty (lower than ideal = too cautious)",
+    title="Filter consistency, NEES (below ideal = too cautious)",
 )
 ax2.set_yticks([3, 4, 6, 10, 20])
 ax2.yaxis.set_major_formatter(ScalarFormatter())

@@ -6,7 +6,7 @@
 
 ## Context
 
-The hybrid blueprint v1.0 has 15 modules, five candidate contributions and
+The first project plan had 15 modules, five candidate contributions and
 seven baselines. The original proposal promised a 100% software project, and
 the laptop (RTX 5060 Laptop, 8 GB VRAM) cannot run every component at once.
 
@@ -19,7 +19,7 @@ the laptop (RTX 5060 Laptop, 8 GB VRAM) cannot run every component at once.
   ROS 2) and D (stretch) plug into the core through the measurement contract.
   They may never become a prerequisite for the core's tests.
 - No physical sensors or boards. Hardware (Kria, Jetson, radar EVM) needs a
-  new ADR and the supervisor's agreement.
+  new ADR.
 - Raw recordings, datasets, model weights and videos never go into Git.
   `scripts/check_repo_hygiene.py` enforces this in CI.
 

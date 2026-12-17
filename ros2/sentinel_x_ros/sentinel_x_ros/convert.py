@@ -84,7 +84,7 @@ def tracks_to_markers(tracks, t_s: float) -> MarkerArray:
     return out
 
 
-def timing_summary(name: str, ms: list[float]) -> str:
+def timing_summary(name: str, ms) -> str:
     """'name: N frames, mean / p95 / max ms' for the log at the end of a run."""
     if not ms:
         return f"{name}: no frames"

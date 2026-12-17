@@ -256,7 +256,7 @@ def with_timestamp_jitter(
     ``jitter_std`` seconds and every target's initial velocity multiplied by
     ``speed_factor``.
 
-    Used by the C1 experiment (T06): timestamp errors only matter when
+    Used by the C1 experiment: timestamp errors only matter when
     error x speed is comparable to the sensor noise, e.g. 30 ms at 24 m/s is
     0.7 m, more than the camera's 0.5 m noise. The default scenario's 0.5 to
     2 ms jitter is far too small to show anything.

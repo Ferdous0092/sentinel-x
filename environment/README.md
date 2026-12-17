@@ -1,8 +1,8 @@
 # Environment manifest
 
 What this project runs on, which versions are pinned, and the evidence that
-each one works. "Planned" becomes "Verified" only with a preflight record or
-a passing run, committed next to this file.
+each one works. A component is marked "Verified" only with a preflight
+record or a passing run in the task named.
 
 ## Machine profile (from `scripts/preflight.py`, task T01)
 
@@ -17,23 +17,27 @@ a passing run, committed next to this file.
 
 ## Toolchain
 
-| Component | Version / pin | Needed from | Status |
-|-----------|---------------|-------------|--------|
-| Python | 3.12.x, 64-bit, venv in `.venv/` | T01 | Verified (T01): 3.12.10 |
-| numpy, pytest, ruff | exact pins in `constraints-py312.txt` | T01 | Verified (T01): numpy 2.5.5, pytest 9.2.0, ruff 0.17.7 |
-| Git | any recent 2.x | T00 | Verified (T01): 2.55.0 |
-| NVIDIA driver | R570 or newer (Blackwell) | T01 check, used from T08 | Verified (T01): 617.71 |
-| CUDA (driver API) | 12.8 or newer | T01 check, used from T08 | Verified (T01): 13.4 |
-| CARLA server + client | 0.9.16 + `carla==0.9.16` (not 1.0, see ADR-0006) | T08 | Planned |
-| PyTorch | build for CUDA 12.8 or newer | camera task | Planned |
-| TensorRT | 10.8 or newer | optimisation task | Planned |
-| ROS 2 | Jazzy (Ubuntu 24.04, Python 3.12) | ROS 2 task | Planned |
-| C++ toolchain | CMake, Eigen, GoogleTest, MSVC or GCC | C++ port | Planned |
+| Component | Version | Used for | Status |
+|-----------|---------|----------|--------|
+| Python | 3.12.10, 64-bit, venv in `.venv/` | core, examples | Verified (T01) |
+| numpy, pytest, ruff | exact pins in `constraints-py312.txt` | core, tests, lint | Verified (T01) |
+| Git | 2.55.0 | | Verified (T01) |
+| NVIDIA driver, CUDA (driver API) | 617.71, CUDA 13.4 | GPU work | Verified (T01) |
+| CARLA server + client | 0.9.16 + `carla==0.9.16`, own venv | recordings (T08, T11) | Verified (T08) |
+| onnxruntime-gpu | 1.32.0 (CUDA 13) | YOLOX on the GPU | Verified (v0.3b) |
+| TensorRT | `tensorrt-cu13==10.16.1.11` (11.x does not load with onnxruntime 1.32) | YOLOX fp16 engine | Verified (v0.3b) |
+| OpenCV | `opencv-python-headless` 5.1.0 | image reading and resizing | Verified (v0.3b) |
+| WSL 2 | Ubuntu 26.04 | C++ build, Docker | Verified (v0.3a) |
+| C++ toolchain | g++ 15.2, CMake 4.2.3, Ninja, Eigen 3.4, GoogleTest 1.17 | C++ tracker | Verified (v0.3a) |
+| Docker Engine | `docker.io` in WSL 2 | ROS 2 image | Verified (v0.3c) |
+| ROS 2 | Lyrical Luth, image `ros:lyrical-ros-base` (Ubuntu 26.04, Python 3.14) | ROS 2 nodes | Verified (v0.3c) |
 
 ## Open items
 
-- Windows long paths are disabled (preflight WARN). Not needed yet; enable
-  before CARLA or ROS 2 work if a path error appears.
+- Windows long paths are disabled (preflight WARN). No path error so far.
+- `constraints-py312.txt` pins the core, test and plot packages (numpy,
+  pytest, ruff, matplotlib); the optional GPU and camera packages are
+  listed in the table above.
 
 ## Records
 

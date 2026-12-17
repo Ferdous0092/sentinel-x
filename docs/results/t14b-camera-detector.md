@@ -27,7 +27,7 @@ per run). Script: `examples/camera_detections.py`.
 Mean recall over the three dev runs: 84.5 % at IoU 0.5 (87.8 % at IoU 0.3).
 CPU time 69-76 ms per image.
 
-## How the rule changed on dev data (kept for honesty)
+## How the rule changed on dev data
 
 1. Lidar points as "visible" test: dropped, the right camera had cars with
    many lidar points that the camera cannot see (hedge/building corner;
@@ -39,7 +39,7 @@ CPU time 69-76 ms per image.
 ## Reading
 
 * Far cars (30-60 m) are found about 82-85 % of the time.
-* The weak spot is CLOSE cars on run5 (55 %): a bus stands next to the
+* The weak spot is close cars on run5 (55 %): a bus stands next to the
   pole, and cars right beside it are cut off by the image border or
   partly behind it. Truncated, close objects are a known hard case for
   detectors trained on whole objects.

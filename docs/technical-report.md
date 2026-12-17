@@ -2,7 +2,7 @@
 
 **Real-time camera-LiDAR-radar fusion and multi-object tracking for autonomous driving**
 
-Soaib Ferdous · Version 1.0.0 · December 2026 ·
+Soaib Ferdous · Version 1.0.1 · December 2026 ·
 [github.com/Ferdous0092/sentinel-x](https://github.com/Ferdous0092/sentinel-x)
 
 ## Summary
@@ -17,16 +17,17 @@ synthetic study looked at timing: late, out-of-order and badly time-stamped
 measurements, and how to tell a wrong sensor clock from a noisy sensor.
 
 The system was then engineered for deployment: the tracker was ported to
-C++17 with bit-level parity checks, the whole pipeline was brought from
-402 ms to 77 ms per frame (10 Hz input) on a laptop GPU with TensorRT, and
-the lidar pipeline runs as ROS 2 nodes in a Docker image that CI builds on
-every change.
+C++17 with parity checks (same track IDs, positions equal to about
+1e-14 m), the whole pipeline was brought from 402 ms to 77 ms per frame (10 Hz
+input) on a laptop GPU with TensorRT, and the lidar pipeline runs as ROS 2
+nodes in a Docker image that CI builds on every change.
 
 Main results (details in Section 5): mean MOTA 53-61 % on held-out test
-runs; radar range rate reduces the velocity error by 26 % for cars in radar
-view; 74-78 ms per frame on three runs with unchanged detections; C++ and
-ROS 2 versions give identical tracks to the Python reference. These are
-simulation results from one town and one sensor pole (Section 6).
+runs; radar range rate reduces the velocity error by 26 % for cars in
+radar view; 74-78 ms per frame on three runs, with 686 of 687 camera boxes
+still matched; C++ and ROS 2 versions give identical tracks to the Python
+reference. These are simulation results from one town and one sensor pole
+(Section 6).
 
 ## 1. Problem and scope
 
@@ -97,8 +98,8 @@ recorded once and used as the static background.
   ONNX. Pre-processing (letterbox), box decoding and non-maximum suppression
   are written in NumPy so they can be tested without the model.
 - **Radar** (T15): the pole is static, so the road and buildings have zero
-  radial velocity; a Doppler threshold removes all clutter, the rest is
-  clustered.
+  radial velocity; a Doppler threshold removes all 282 static returns per
+  frame of the empty street, the rest is clustered.
 
 ### 3.3 Tracker
 
@@ -149,7 +150,8 @@ of all sensors, so a clock fault is not mistaken for extra noise.
 ## 4. Evaluation protocol
 
 - **Metrics**: CLEAR MOT (MOTA, MOTP, identity switches; Bernardin and
-  Stiefelhagen 2008) with a 2 m match threshold, IDF1 (Ristani et al.
+  Stiefelhagen 2008) with a 2 m match threshold against every car within 60 m
+  of the pole (including cars hidden behind buildings), IDF1 (Ristani et al.
   2016), current-time RMSE and NEES (filter consistency, ideal 4) for the
   timing study, recall and false boxes per image for the camera.
 - **Dev/test separation**: all tuning on dev seeds (1, 4, 5). Every test set
@@ -188,7 +190,7 @@ over the detections it gets, and identity switches remain high (40-80 per
 | Fixed-lag buffer vs dropping late data | 0.268 → 0.153 m RMSE (−43 %) at 75 ms lag; 300 ms lag is worse again (U-curve) |
 | C1 under 50 ms timestamp jitter | 0.364 → 0.271 m (−26 %), NEES 19 → 4.5; best constant inflation 0.331 m |
 | C1 + B2 under faults, 5 paired seeds | −5 % (clean) to −21 % (noise and clock faults), 5/5 seeds each |
-| C5 clock-fault isolation | 40 ms faults flagged on 92-98 % of updates, 0 false flags, RMSE −6 to −11 %; slow drift only 35 % |
+| C5 clock-fault isolation | 40 ms faults flagged on 92-98 % of updates, no false flags with one fault at a time (0.7 % when the camera is also noisy), RMSE −6 to −11 %; slow drift only 35 %; threshold set on the same seeds |
 | CARLA vehicle motion (synthetic detections), no fault | C5: 0 % false flags; B3 0.247 m vs B1 0.297 m RMSE |
 
 ### 5.3 Engineering
@@ -232,16 +234,17 @@ results that fell on test).
 
 ## 8. Lessons learned
 
-1. **Measure before optimising.** The expected bottleneck (the tracker, 8 ms)
-   was not the real one (YOLOX pre-processing, 186 ms).
+1. **Measure before optimising.** Porting the tracker to C++ would have saved
+   about 8 ms per frame; YOLOX pre-processing took 186 ms.
 2. **Check the data before the algorithm.** The worst error was a frame
    convention (road 0.6 m below the rig origin), found by a diagnosis
    script, not by tuning.
-3. **Keep a test set honest.** Dev scores were optimistic every time; fresh
-   seeds per test made the drop visible.
+3. **Keep the test set untouched.** Dev scores were optimistic for the lidar
+   detector (64.7 % dev, 58.4 % test MOTA); the camera and radar results held
+   up on test. Fresh seeds per test made both visible.
 4. **Parity tests make ports safe.** Comparing C++ and ROS 2 against the
-   Python reference row by row found nothing to fix, and that is what makes
-   the faster versions trustworthy.
+   Python reference row by row means the scores of the Python tracker carry
+   over to the faster versions without a new evaluation.
 
 ## 9. Next steps
 

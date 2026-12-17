@@ -34,11 +34,11 @@ needed for the package.
 ## 3. Details that matter
 
 - **Stamps.** Every message carries a header with a time stamp and a frame
-  (`rig` = the pole). We stamp the RECORDING time, so the tracker's dt is
+  (`rig` = the pole). We stamp the recording time, so the tracker's dt is
   the same as offline.
 - **float64.** Point clouds are usually float32. We send float64 so the
   numbers arrive bit for bit, which is what makes the parity check exact.
-- **QoS** (quality of service): we use RELIABLE delivery with a queue of
+- **QoS** (quality of service): we use reliable delivery with a queue of
   100 messages, so no frame is lost while a node is busy. A live system
   would often prefer BEST_EFFORT with depth 1 (always the newest frame).
 - **Start-up order.** The detector first learns the empty-street

@@ -23,7 +23,7 @@ IDF1 +9.4 points (min +5.8, max +12.7, 6 of 6 runs better).
 
 ## Reading
 
-T13c has MORE identity switches on 4 of 6 runs but a clearly HIGHER IDF1
+T13c has more identity switches on 4 of 6 runs but a clearly higher IDF1
 on all 6. So the extra switches are mostly short detours: cars spend a
 larger share of their time on one main track than with T13b. Counting
 IDSW alone gave the wrong impression.

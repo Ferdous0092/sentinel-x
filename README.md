@@ -10,8 +10,9 @@ SENTINEL-X detects and tracks cars from a roadside sensor pole in the CARLA
 simulator: lidar clustering, a YOLOX camera detector on four cameras and a
 Doppler radar feed an EKF-based multi-target tracker. It runs at 10 Hz on a
 laptop GPU, has a C++17 tracker with exact parity to Python, and ships as
-ROS 2 nodes in a Docker image. Every number below comes from a script anyone
-can re-run, and is reported with its limits.
+ROS 2 nodes in a Docker image. Every number below comes from a script in
+`examples/` and is reported with its limits; the CARLA results need CARLA
+0.9.16 to record the runs again.
 
 ![SENTINEL-X demo](docs/figures/v02_demo.png)
 
@@ -27,12 +28,14 @@ the projected tracks.*
 |---|---|---|
 | Multi-object tracking on CARLA sensor data | mean MOTA **53-61 %**, mean IDF1 64-67 % on two held-out test sets | results 6, 9 |
 | Radar range-rate update in the tracker | velocity error **−26 %** for cars in radar view (test runs) | result 9 |
-| Speed, whole pipeline at 10 Hz | **402 → 77 ms** per frame (p95 < 86 ms), RTX 5060 Laptop, TensorRT fp16, detections unchanged | result 11 |
+| Speed, whole pipeline at 10 Hz | **402 → 77 ms** per frame (p95 < 86 ms), RTX 5060 Laptop, TensorRT fp16; 686 of 687 camera boxes still matched | result 11 |
 | C++17 tracker | **identical tracks** to Python (same IDs in 10,389 rows), ~130x faster | result 10 |
 | ROS 2 nodes in Docker | **identical tracks** to the offline pipeline, no frame lost, 1.4-2.7 ms per node | result 12 |
-| Clock faults vs noisy sensors (synthetic) | 40 ms clock faults flagged on 92-98 % of updates, **0 false flags** | result 5 |
+| Clock faults vs noisy sensors (synthetic) | 40 ms clock faults flagged on 92-98 % of updates, no false flags with one fault at a time (0.7 % when the camera is also noisy); threshold set on the same seeds | result 5 |
 
-Test runs are recorded with seeds that were never used for tuning. Read the
+Test runs are recorded with seeds that were never used for tuning. MOTA and
+IDF1 are scored against every car within 60 m of the pole, including cars
+hidden behind buildings that no sensor can see. Read the
 [limitations](#limitations-read-before-quoting-any-number) before quoting a
 number: one simulated town, one pole, 30 s runs, not hard real-time.
 
@@ -74,13 +77,14 @@ SENTINEL-X studies what a tracker should do about that:
 - treat **timestamp uncertainty** as part of the measurement covariance (C1),
 - adapt the measurement noise online when a sensor degrades (B2),
 - tell a **timing fault** (wrong clock) apart from **sensor degradation**
-  (more noise), and correct the clock (C5, hypothesis H5, see
-  [ADR-0005](docs/decisions/0005-contribution-registry.md)).
+  (more noise), and correct the clock (C5).
 
-**Status: v1.0.0.** Part 1 (v0.1): a tested Python core (EKF, OOSM buffer, C1,
+The short names (B1, B3, B2, C1, C5) are defined in [How it works](#trackers).
+
+**Status: v1.0.1.** Part 1 (v0.1): a tested Python core (EKF, OOSM buffer, C1,
 adaptive noise, clock-fault isolation, evaluation) and a synthetic benchmark
 with paired seeds and run manifests. Part 2 (v0.2): a full perception chain on
-**real CARLA 0.9.16 sensor data** from a roadside pole: lidar clustering,
+**simulated CARLA 0.9.16 sensor data** from a roadside pole: lidar clustering,
 a YOLOX camera detector on four cameras, a Doppler radar detector,
 camera-lidar fusion and a multi-target tracker that finds its own
 associations. Part 3 (v0.3): the tracker in C++17 with exact parity, the
@@ -111,7 +115,7 @@ buffer and processes them in timestamp order.
 | B3, 75 ms lag | 77 % | **0.153 m** (−43 %) |
 | B3, 300 ms lag | 100 % | 0.244 m |
 
-The U-curve is the point: too short a lag throws away late camera and lidar
+The result is a U-curve: too short a lag throws away late camera and lidar
 data, too long a lag makes every answer stale.
 
 ### 2. Timestamp jitter: inflate R the right way (T06)
@@ -144,12 +148,12 @@ Full table and run manifest: [docs/results/t07-pilot.md](docs/results/t07-pilot.
 | lidar clock +40 ms | 0.260 m | 0.213 m | −18 % | 5/5 |
 | both | 0.303 m | 0.240 m | −21 % | 5/5 |
 
-The interesting failure: under the **clock** fault, the adaptive filter B2 decides
-the lidar has become **noisier** (noise multiplier 3.7 against 2.0 when clean). It
-cannot tell a wrong clock from a noisy sensor. That confusion is what H5 is about
-(result 5).
+One failure matters for later work: under the **clock** fault, the adaptive
+filter B2 decides the lidar has become **noisier** (noise multiplier 3.7
+against 2.0 when clean). It cannot tell a wrong clock from a noisy sensor.
+That confusion is what H5 is about (result 5).
 
-### 4. Real CARLA traffic (T08)
+### 4. CARLA traffic (T08)
 
 ![CARLA tracking](docs/figures/carla_tracking.png)
 
@@ -162,7 +166,7 @@ CARLA 0.9.16, Town10HD_Opt, 30 autopilot vehicles, 30 s, synchronous mode at
 | B3 | **0.247 m** | 3.6 |
 | B3+C1+B2 | 0.249 m | 3.5 |
 
-B3 beats B1 by 17 % on real driving (turns, braking, stops) that the
+B3 beats B1 by 17 % on simulated CARLA traffic (turns, braking, stops) that the
 constant-velocity model does not match. C1 and B2 change nothing here, as
 expected: this run has small default jitter and no faults, so there is nothing
 for them to fix. Their evidence is the pilot above, not this run.
@@ -201,15 +205,15 @@ flagged only half the time. A version that weighted the median by precision
 was tried and rejected: the lidar is the most precise sensor, so it became the
 reference and the two correct sensors were blamed instead.
 
-**On real CARLA motion** (the T08 recording, cars turning and braking, 3 sensor
-seeds, `examples/carla_isolation.py`): **0 % false flags** on all three sensors
-without a fault, so manoeuvres are not mistaken for clock errors. With a +40 ms
-lidar fault, it is flagged on 44 % of updates and the error improves by only
-1 % (0.264 m to 0.261 m). The traffic is slow (mean 3.5 m/s), so 40 ms moves a
-car about 14 cm, which is close to the sensor noise: little to detect, and
-little harm done.
+**On CARLA vehicle motion** (the T08 recording, cars turning and braking, 3
+sensor seeds, `examples/carla_isolation.py`): **0 % false flags** on all three
+sensors without a fault, so manoeuvres are not mistaken for clock errors. With
+a +40 ms lidar fault, it is flagged on 44 % of updates and the error improves
+by only 1 % (0.264 m to 0.261 m). The traffic is slow (mean 3.5 m/s), so 40 ms
+moves a car about 14 cm, which is close to the sensor noise: little to detect,
+and little harm done.
 
-## Part 2: real CARLA sensors (v0.2)
+## Part 2: CARLA sensor data (v0.2)
 
 Setup for all results below: CARLA 0.9.16, Town10HD_Opt, 30 autopilot cars,
 30 s per run, a static pole 4 m high with a 32-channel 360° lidar, four
@@ -223,7 +227,8 @@ from CARLA and is used only for scoring.
 Lidar points minus an empty-street background, grid clustering, car-size
 boxes, then a tracker with Mahalanobis gating, Hungarian assignment and
 track confirmation/coasting. No oracle: the tracker decides which detection
-belongs to which car.
+belongs to which car. Truth is every car within 60 m, also cars hidden
+behind buildings, so MOTA here cannot reach 100 % with one pole.
 
 | Test seeds | MOTA | IDF1 | Note |
 |---|---|---|---|
@@ -245,7 +250,7 @@ projected into each image, with an occlusion rule frozen before the test.
 
 | | Recall (IoU 0.5) | False boxes per image | Time per image (CPU) |
 |---|---|---|---|
-| dev seeds 1, 4, 5 | 84.5 % | | |
+| dev seeds 1, 4, 5 | 84.5 % | 0.23 to 0.64 | about 70 to 76 ms |
 | test seeds 13, 14, 15 | **86.1 %** (78.4 to 91.0) | 0.17 to 0.58 | about 70 to 110 ms |
 
 [docs/results/t14b-camera-detector.md](docs/results/t14b-camera-detector.md)
@@ -340,6 +345,8 @@ frame. Lidar only so far; the camera detector is not a ROS node yet.
 
 ### Part 1 (v0.1, synthetic sensors)
 
+- **Preliminary.** Results 1 to 5 stay preliminary until the open audit
+  items A2 to A7 and A10 are closed ([docs/audit-plan.md](docs/audit-plan.md)).
 - **Sensors are synthetic, also in the CARLA run.** CARLA provides how the
   vehicles move; detections are truth plus modelled noise, latency and jitter.
   No images, point clouds or detectors, no occlusion, no field of view, no
@@ -398,10 +405,16 @@ python scripts/carla_record.py --out data/carla/town10_seed1.csv --seed 1
 python examples/carla_tracking.py data/carla/town10_seed1.csv
 ```
 
-Part 2 (four cameras, lidar, radar; YOLOX-S ONNX in `models/`, see
-[docs/explainers/t14b-yolox-camera-detector.md](docs/explainers/t14b-yolox-camera-detector.md)):
+Part 2 (four cameras, lidar, radar). The camera detector needs the YOLOX-S
+ONNX model (Apache-2.0) from the official YOLOX release; how it works:
+[docs/explainers/t14b-yolox-camera-detector.md](docs/explainers/t14b-yolox-camera-detector.md).
 
 ```bash
+# once: the YOLOX-S model into models/ (Git ignores it)
+mkdir -p models
+curl -L -o models/yolox_s.onnx https://github.com/Megvii-BaseDetection/YOLOX/releases/download/0.1.1rc0/yolox_s.onnx
+# Windows PowerShell: Invoke-WebRequest <same URL> -OutFile models\yolox_s.onnx
+
 # CARLA venv, simulator running: empty street once, then one run per seed
 python scripts/carla_record_sensors.py --out data/carla/c4/background --vehicles 0
 python scripts/carla_record_sensors.py --out data/carla/c4/run1 --seed 1
@@ -480,6 +493,9 @@ src/sentinel_x/
   association.py       Hungarian algorithm
   mot.py               multi-target tracker, CLEAR MOT and IDF1
   radar_tracking.py    radar range-rate EKF update
+  parity.py            shared track-file format for the C++ and ROS 2 parity checks
+  seeds.py             dev seeds and already-used test seeds
+  oracle.py            oracle association for the synthetic study (results 1 to 5)
 ros2/sentinel_x_ros/   ROS 2 nodes (replay, lidar detector, tracker), launch file
 cpp/                   C++17 core: EKF, Hungarian, tracker, GoogleTest
 Dockerfile             ROS 2 Lyrical image with SENTINEL-X (CI job docker)
@@ -489,7 +505,7 @@ tests/                 pytest suite
 docs/results/          committed result tables with run manifests
 docs/figures/          the figures in this README
 docs/decisions/        decision log (ADRs)
-docs/explainers/       plain-language notes on every method
+docs/explainers/       plain-language notes on the v0.2 and v0.3 methods
 docs/requirements.md   requirements and task list with acceptance criteria
 environment/           machine preflight and pinned versions
 ```

@@ -19,8 +19,8 @@ Detection-level fusion is simple, explainable and keeps the tracker unchanged.
 2. **Match** these rectangles with the YOLOX boxes: Hungarian method on IoU,
    pairs need IoU >= 0.3.
 3. **Merge**:
-   * matched (`both`): keep the lidar POSITION (centimetre-level) and add the
-     camera CLASS (car / truck / bus) and score;
+   * matched (`both`): keep the lidar position (radial error about 0.3 to
+     0.5 m, T12) and add the camera class (car / truck / bus) and score;
    * lidar-only: optionally drop it if it is close (< 20 m) and in a camera's
      view, because there YOLOX finds 93-99 % of visible cars (T14b), so an
      unconfirmed close object is probably a lidar ghost;
@@ -39,7 +39,7 @@ bottom moves the point by about d^2 / (f * h) metres (d distance, f focal
 length in pixels, h camera height), e.g. 30^2 / (480 * 4) = 0.5 m per pixel
 at 30 m. So camera-only detections get radial std = 0.5 + d^2 / 800 m in the
 tracker (about 1.6 m at 30 m), and are moved 1.5 m outwards, because the box
-bottom is the car's NEAR face, not its centre.
+bottom is the car's near face, not its centre.
 
 ## Parked cars
 
@@ -52,8 +52,9 @@ detections.
 
 Five rows, same detector and tracker, only the input to the tracker changes.
 The rule was written in the script before running: highest mean dev MOTA
-wins, a simpler row wins if within 0.5 points. Then the winner and the
-baseline run once on fresh test seeds 16-18.
+wins, a simpler row wins if within 0.5 points. The chosen row gives the same
+tracks as the baseline, so no tracking test run was needed
+(`docs/results/t14c-camera-lidar-fusion.md`).
 
 ## Limits
 

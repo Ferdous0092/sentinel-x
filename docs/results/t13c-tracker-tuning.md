@@ -1,6 +1,6 @@
 # T13c tracker tuning (dev runs only)
 
-Generated with `examples/tune_tracker.py` on 2026-12-15 on the DEV
+Generated with `examples/tune_tracker.py` on 2026-12-15 on the dev
 recordings run1, run4, run5 (seeds 1, 4, 5; Town10HD_Opt, 30 vehicles,
 static 4 m pole, 30 s). Detector fixed at the T13b defaults (road height
 -0.60 m measured from the empty run), so every row sees the same detections.
@@ -12,7 +12,7 @@ Test runs of earlier steps (seeds 2, 3, 7, 8, 9) were not used.
 
 * tracker ghosts: 57 % coasting tracks (no detection, drifting), 25 % fed by
   a detector ghost, 18 % a second track on a car, 0.4 % lagging (so the
-  tracker's noise settings were NOT the problem);
+  tracker's noise settings were not the problem);
 * identity switches: 40 % old track deleted during a detection gap, 38 % a
   new track took the car while the old one was coasting, 21 % lost while
   detected; only 28 % with the car stopped and 35 % with a neighbour within
@@ -48,7 +48,7 @@ tracks 85 -> 52, 108 -> 71, 68 -> 55; recall (all cars) 84.9 -> 83.2 %,
 * Identity switches went UP on run5 (39 -> 52): reporting only fresh tracks
   hides and re-shows tracks, which the CLEAR MOT pairing can count as a
   switch.
-* What remains is mostly missed cars (recall 61 to 83 % of ALL cars within
+* What remains is mostly missed cars (recall 61 to 83 % of all cars within
   60 m, including cars hidden behind buildings or other cars). A lidar on
   one pole cannot see those; more sensors (camera T14, radar T15) can.
 * Selected on dev data: expect the test score to be lower. Test seeds:
@@ -61,7 +61,7 @@ setting was fixed (main at `a5357e1`), scored once with `examples/carla_mot.py`:
 MOTA 54.4 %, 59.3 %, 69.0 % (mean 60.9 %, sd 7.5).
 
 Runs differ more from each other than the change being measured, so the
-effect of the tracker change is measured PAIRED: both frozen trackers on
+effect of the tracker change is measured paired: both frozen trackers on
 the same detections of all six test runs (`examples/compare_trackers.py`;
 nothing is selected from this table).
 
@@ -76,7 +76,7 @@ nothing is selected from this table).
 | **mean** | **+4.0 points (6 of 6 better)** | lower in 6 of 6 | higher in 4 of 6 |
 
 * The dev gain (+3.4) held on test (+4.0), on every run.
-* Trade-off: fewer ghosts and far fewer tracks, but MORE identity switches
+* Trade-off: fewer ghosts and far fewer tracks, but more identity switches
   on 4 of 6 runs. Likely causes, not yet measured: hiding and re-showing
   a coasting track (counted as a switch by CLEAR MOT) and the 3 m second
   round handing a lost track to a neighbouring car. "confirm 4" had far

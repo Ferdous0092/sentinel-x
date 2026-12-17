@@ -1,8 +1,8 @@
 # T13c: track management, or "what to do when a car disappears"
 
-## The problem in one sentence
+## The problem
 
-Detection says WHERE cars are in one frame; tracking must say WHICH car is
+Detection says where cars are in one frame; tracking must say which car is
 which across frames, also in frames where a car is not detected.
 
 ## Three decisions every tracker makes
@@ -19,8 +19,9 @@ which across frames, also in frames where a car is not detected.
 
 T13 tied 2 and 3 together: every alive track was shown, so long coasting
 meant many ghosts and short coasting meant many switches. T13c separates
-them: coast for up to 1.5 s internally, but show a track only if it had a
-detection in the last frame (`report_misses=1`).
+them: coast for up to 1.5 s internally, but report a track only if it
+missed at most one frame (`report_misses=1`: detected in the current or
+the previous frame).
 
 ## The second matching round
 
@@ -29,7 +30,7 @@ deviations apart". After coasting, the prediction can be wrong in a way the
 covariance does not expect (the car braked or turned while hidden), so its
 own detection falls outside the gate and a new track is born. The second
 round gives leftover detections one more chance to join a lost track if
-they are within 3 m (plain distance). It runs only AFTER the strict round,
+they are within 3 m (plain distance). It runs only after the strict round,
 so it cannot steal a detection that matched normally.
 
 This idea (re-using lost tracks with a second, looser association) is
@@ -41,12 +42,3 @@ The diagnosis said coasting ghosts and lost tracks dominate, and that the
 noise settings were fine ("lagging" 0.4 %). The fix moved MOTA by +3.4
 points on dev runs. The rest of the gap is cars no sensor on this pole can
 see, which is why the next steps add camera and radar.
-
-## Check yourself
-
-1. Why does showing coasting tracks create ghosts?
-2. Why can longer coasting REDUCE identity switches?
-3. Why is the second round done after the Mahalanobis round, not instead?
-4. `report_misses=1` lowered recall slightly. Why?
-5. The top five settings differ by less than 0.5 points. What would you
-   change in the experiment to tell them apart?

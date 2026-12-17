@@ -1,4 +1,4 @@
-"""Find moving cars in the roadside radar data (T15).
+"""Find moving cars in the roadside radar data.
 
 The radar (CARLA ``sensor.other.radar``, 60 x 10 degrees, on the pole) sends
 about 300 rays per tick. Each return has a range, two angles and a **radial

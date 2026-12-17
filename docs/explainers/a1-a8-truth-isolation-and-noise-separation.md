@@ -15,8 +15,8 @@ through the tracker's front door.
 
 What changed:
 
-- `B1Tracker.process(event, target_id)` takes a plain integer. If you pass a
-  truth record by mistake it raises `TypeError`.
+- `B1Tracker.process(event, target_id)` takes a plain integer. Passing a
+  truth record by mistake raises `TypeError`.
 - The oracle is now one small function outside the tracker,
   `oracle_association(truth)`, which returns `{event key: target id}`.
   T13's `MultiTargetTracker` is the non-oracle replacement: it decides the
@@ -56,7 +56,7 @@ i.e. the timing part is treated as known, like H P H^T, and only the
 leftover is blamed on the sensor. Measured: camera noise x4 -> k = 16.0
 (true 16) instead of 13.3.
 
-### The catch: you can only learn what you can see
+### Limit: a parameter is only learnable where it is visible
 
 For the lidar, the timing term is about 3.5 times bigger than the lidar's
 own noise (lidar is precise, targets are fast). Then the part of y that
@@ -65,13 +65,3 @@ around a true value of 1). B2 smooths samples and clips k to at least 1, so
 the clipped average drifts up to about 1.7 even though the unclipped average
 is about 0.6. This is *observability*: a parameter is only estimable when
 it has a visible effect on the data. It is part of audit item A7.
-
-## Check yourself
-
-1. Why is "the tracker reads the true target id" a problem even though the
-   position estimate never uses the true position?
-2. Why does a test that scans source code catch more than a code review?
-3. Write down E[y y^T] and say which term each of B2, C1 and C5 touches.
-4. Why does k come out too small (13.3 instead of 16) in the mixed version?
-5. Why can B2 not learn the lidar's k well at 30 ms jitter and x3 speed?
-6. Clipping k at 1 makes the average too high. Why, in one sentence?

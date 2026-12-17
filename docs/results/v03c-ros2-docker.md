@@ -45,7 +45,7 @@ in the node (ms per frame, 300 frames, replay in real time at 10 Hz):
 
 Both nodes use well under 10 % of the 100 ms frame budget.
 
-## What this does NOT show
+## Limits
 
 - **Lidar only.** The camera detector (YOLOX, GPU) and the radar update are
   not ROS nodes yet; YOLOX in Docker needs the NVIDIA container toolkit.

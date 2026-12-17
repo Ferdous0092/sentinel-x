@@ -1,4 +1,4 @@
-"""Radar speed as an extra update for the lidar tracks (T15b).
+"""Radar speed as an extra update for the lidar tracks.
 
 T15a showed what the roadside radar is good at: its range rate (speed along
 the line of sight) is accurate to about 0.34 m/s, but its position is off by
@@ -42,10 +42,10 @@ from sentinel_x.radar_detection import RadarDetection
 
 @dataclass(frozen=True)
 class RadarUpdateConfig:
-    range_rate_std: float = 0.35  # m/s, T15a: 0.34
-    along_std: float = 1.2  # m, T15a: 1.10 along the line of sight
-    across_std: float = 1.5  # m, T15a: 1.42 across
-    along_bias: float = 1.3  # m, detections sit this much too close to the radar (T15a: 1.27)
+    range_rate_std: float = 0.35  # m/s, measured 0.34
+    along_std: float = 1.2  # m, measured 1.10 along the line of sight
+    across_std: float = 1.5  # m, measured 1.42 across
+    along_bias: float = 1.3  # m, detections sit this much too close to the radar (measured 1.27)
     gate: float = 11.34  # chi-square, 3 dof, 99 %
     sign: float = 1.0  # CARLA: v = +d(range)/dt
 

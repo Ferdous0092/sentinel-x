@@ -1,7 +1,7 @@
-"""Multi-target tracking without oracle association (T13).
+"""Multi-target tracking without oracle association.
 
-Up to T12 the tracker was TOLD which car each measurement belonged to.
-Here it has to work that out itself, every frame:
+The tracker receives a time and an array of detected positions per frame
+and decides itself which detection belongs to which car:
 
 1. **Predict** every track to the frame time (constant velocity, as before).
 2. **Gate and score.** For each track/detection pair compute the
@@ -11,18 +11,18 @@ Here it has to work that out itself, every frame:
 3. **Assign** with the Hungarian algorithm: the one-to-one pairing with the
    smallest total d^2 (:func:`sentinel_x.association.hungarian`).
 4. **Update** matched tracks with their detection (the EKF update from T04).
-5. **Manage tracks.** An unmatched detection starts a TENTATIVE track. It
-   becomes CONFIRMED after ``confirm_hits`` hits, and is dropped if it
+5. **Manage tracks.** An unmatched detection starts a tentative track. It
+   becomes confirmed after ``confirm_hits`` hits, and is dropped if it
    misses twice before that (most false alarms never come back). A confirmed
    track survives ``max_misses`` missed frames by coasting on its
    prediction, which bridges short occlusions, then it is deleted.
 
-T13c additions (chosen on dev runs 1, 4, 5; see docs/results/t13c-tracker-tuning.md):
+Two options, tuned on the dev runs (docs/results/t13c-tracker-tuning.md):
 
-* ``report_misses``: only REPORT confirmed tracks that had a detection in
-  the last ``report_misses`` frames. A track may coast for a long time
-  internally (to find its car again after an occlusion) without being
-  shown as a car where there is none.
+* ``report_misses``: only report confirmed tracks that missed at most
+  ``report_misses`` frames (1 = detected in the current or the previous
+  frame). A track may coast for a long time internally (to find its car again
+  after an occlusion) without being shown as a car where there is none.
 * ``second_gate_m``: a second, looser matching round. Detections left over
   after the normal (Mahalanobis) match may join a confirmed track that got
   nothing, if they are within this many metres of its prediction, before a
@@ -32,8 +32,9 @@ T13c additions (chosen on dev runs 1, 4, 5; see docs/results/t13c-tracker-tuning
 Measurement noise is not a circle: a roadside lidar is worse along the line
 of sight (it sees only the near side of a car) than sideways. R is therefore
 built in the radial/sideways directions of each detection and rotated, with
-the standard deviations measured in T12. The measured radial bias (detections
-sit too close to the pole) is corrected by moving each detection outwards.
+the standard deviations measured on the lidar detections of dev run 1. The
+measured radial bias (detections sit too close to the pole) is corrected by
+moving each detection outwards.
 """
 
 from __future__ import annotations
@@ -54,13 +55,13 @@ class MotConfig:
     gate: float = 9.21  # chi-square, 2 dof, 99 %
     confirm_hits: int = 3
     tentative_misses: int = 2
-    max_misses: int = 15  # T13c (was 5): 1.5 s of internal coasting to find the car again
+    max_misses: int = 15  # 1.5 s of internal coasting to find the car again (first version: 5)
     init_velocity_std: float = 10.0
     radial_std: float = 0.45
     sideways_std: float = 0.30
     radial_bias: float = 0.4  # detections are this much too close to the sensor
-    report_misses: int | None = 1  # T13c; None = report every confirmed track (T13)
-    second_gate_m: float | None = 3.0  # T13c; None = no second matching round (T13)
+    report_misses: int | None = 1  # None = report every confirmed track
+    second_gate_m: float | None = 3.0  # None = no second matching round
 
 
 @dataclass
@@ -78,8 +79,24 @@ class MotTrack:
 
 
 class MultiTargetTracker:
-    def __init__(self, config: MotConfig | None = None) -> None:
+    """Multi-target tracker; see the module docstring.
+
+    ``keep_history`` stores every state of every track (for plots and
+    diagnosis), ``keep_finished`` keeps deleted tracks in ``finished``. Both
+    grow with run length: a long-running node (ROS 2) sets them to False so
+    memory stays bounded. They do not change the tracking itself.
+    """
+
+    def __init__(
+        self,
+        config: MotConfig | None = None,
+        *,
+        keep_history: bool = True,
+        keep_finished: bool = True,
+    ) -> None:
         self.config = config or MotConfig()
+        self.keep_history = keep_history
+        self.keep_finished = keep_finished
         self.tracks: list[MotTrack] = []
         self.finished: list[MotTrack] = []
         self._next_id = 1
@@ -90,7 +107,7 @@ class MultiTargetTracker:
         """Bias-corrected position and its R, rotated to the line of sight.
 
         ``radial_std`` / ``radial_bias`` override the lidar values from the
-        config for one detection (T14c: a camera-only detection, whose range
+        config for one detection (a camera-only detection from fusion, whose range
         is much less certain than a lidar one).
         """
         c = self.config
@@ -151,9 +168,13 @@ class MultiTargetTracker:
             if i not in matched_tracks:
                 trk.misses += 1
                 trk.last_detection = None
-            trk.history.append((t, trk.x.copy(), i in matched_tracks))
+            if self.keep_history:
+                trk.history.append((t, trk.x.copy(), i in matched_tracks))
             limit = c.max_misses if trk.confirmed else c.tentative_misses
-            (survivors if trk.misses < limit else self.finished).append(trk)
+            if trk.misses < limit:
+                survivors.append(trk)
+            elif self.keep_finished:
+                self.finished.append(trk)
         self.tracks = survivors
 
         for j, (z, R) in enumerate(meas):
@@ -163,7 +184,8 @@ class MultiTargetTracker:
             P0[:2, :2] = R
             P0[2:, 2:] = np.eye(2) * c.init_velocity_std**2
             trk = MotTrack(self._next_id, t, np.array([z[0], z[1], 0.0, 0.0]), P0, last_detection=j)
-            trk.history.append((t, trk.x.copy(), True))
+            if self.keep_history:
+                trk.history.append((t, trk.x.copy(), True))
             self._next_id += 1
             self.tracks.append(trk)
         limit = c.report_misses
@@ -203,21 +225,22 @@ class ClearMot:
 
     * FN: truth objects with no track (missed cars)
     * FP: tracks with no truth object (ghosts)
-    * IDSW: a truth object's track changed from one frame to the next
+    * IDSW: a truth object's track differs from the last track it was matched
+      to (also after a gap in which it was missed)
     * MOTA = 1 - (FN + FP + IDSW) / number of truth objects (1 is perfect;
       it can be negative)
     * MOTP: mean distance of the matched pairs (m)
 
     Identity metrics (Ristani et al., 2016), from the same updates:
 
-    * Each truth car is paired with AT MOST ONE track for the whole run (and
+    * Each truth car is paired with at most one track for the whole run (and
       each track with at most one car), choosing the pairing that maximises
       the number of frames in which the pair is within ``threshold``
       (IDTP). Frames where a car is covered by any other track do not count.
     * IDF1 = 2 IDTP / (truth car-frames + reported track-frames)
     * IDR = IDTP / truth car-frames, IDP = IDTP / reported track-frames
     * Unlike IDSW, which only counts the moment of a switch, IDF1 measures
-      for HOW LONG each car kept its main track: a car that switches once
+      for how long each car kept its main track: a car that switches once
       halfway scores IDSW 1 but only 50 % identity recall.
     """
 

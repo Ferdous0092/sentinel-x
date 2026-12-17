@@ -27,16 +27,16 @@ from sentinel_x.association import hungarian
 from sentinel_x.carla_sensors import SensorRun, to_rig
 from sentinel_x.lidar_detection import LidarDetectorConfig, estimate_ground_z
 from sentinel_x.radar_detection import RadarDetectorConfig, detect_moving
+from sentinel_x.seeds import USED_TEST_SEEDS
 
 BANDS = [(0, 15), (15, 30), (30, 60)]
-TEST_SEEDS = {2, 3, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18}
 
 if len(sys.argv) < 3:
     sys.exit("usage: python examples/radar_detections.py <empty run> <run> [<run> ...]")
 empty = SensorRun(sys.argv[1])
 runs = [SensorRun(r) for r in sys.argv[2:]]
 for run in runs:
-    if run.meta.get("seed") in TEST_SEEDS:
+    if run.meta.get("seed") in USED_TEST_SEEDS:
         sys.exit(f"{run.folder}: seed {run.meta['seed']} is a test seed; use dev runs 1, 4, 5")
 empty_frames = [empty.lidar_points(empty.frame(k)) for k in range(0, len(empty), 2)]
 ground_z = estimate_ground_z(empty_frames)

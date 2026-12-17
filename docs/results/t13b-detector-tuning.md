@@ -1,19 +1,19 @@
 # T13b lidar detector tuning (dev runs only)
 
-Generated with `examples/tune_detector.py` on 2026-12-15, on the DEV
+Generated with `examples/tune_detector.py` on 2026-12-15, on the dev
 recordings run1 (seed 1), run4 (seed 4) and run5 (seed 5): Town10HD_Opt,
 30 autopilot vehicles, static 4 m pole at spawn point 0, 30 s, lidar at 10 Hz.
 CARLA recordings are not in the repository (`data/` is ignored); they are
 re-made with `scripts/carla_record_sensors.py --seed N`.
 
-run2 and run3 (seeds 2 and 3) were the test set of T13 v1 and were NOT used
+run2 and run3 (seeds 2 and 3) were the test set of T13 v1 and were not used
 here. The chosen setting is scored once on fresh test runs (seeds 7 to 9).
 
 ## Why
 
 `examples/diagnose_ghosts.py` on the dev runs with the T13 detector:
 4.2 missed visible cars and 1.0 ghost per frame. 63 % of the misses were
-"too low": the road is 0.60 m BELOW the rig origin, so every height limit
+"too low": the road is 0.60 m below the rig origin, so every height limit
 was 0.6 m too high. Ghosts: 60 % off-centre (buses and trucks longer than
 7.5 m, only partial views passed), 40 % split cars; merged cars 0, clutter
 0.2 %.
@@ -51,13 +51,13 @@ run1 91.2 % / 0.94 / 49, run4 90.6 % / 1.87 / 50, run5 79.0 % / 1.16 / 39.
 * Selected on dev data, so these numbers are optimistic. Only the score on
   the untouched test runs counts.
 * The tracker's lidar noise and bias (`MotConfig.radial_std`,
-  `sideways_std`, `radial_bias`) were measured with the OLD detector (T12)
+  `sideways_std`, `radial_bias`) were measured with the old detector (T12)
   and are not re-fitted yet.
-* Synthetic CARLA data, one map, one pole position, 30 s per run.
+* Simulated CARLA data, one map, one pole position, 30 s per run.
 
 ## Test result (scored once, 2026-12-15)
 
-Fresh recordings run7, run8, run9 (seeds 7, 8, 9), recorded AFTER the
+Fresh recordings run7, run8, run9 (seeds 7, 8, 9), recorded after the
 setting was fixed (main at `1f2e517`), each scored once with
 `examples/carla_mot.py`. Nothing was changed after seeing them.
 
@@ -72,10 +72,12 @@ setting was fixed (main at `1f2e517`), each scored once with
   as expected after choosing among 9 settings on 3 runs.
 * T13 v1 scored 7 % and 31 % on its own test runs (seeds 2, 3). Different
   seeds, so this is not a paired comparison.
-* What is left is mostly the TRACKER: it adds ghosts (1.0 -> 1.9 to 1.7 ->
-  3.0 per frame) and starts 104 to 116 tracks for 30 cars, with 55 to 66
-  identity switches, concentrated in stopped queues at junctions. Its noise
-  and bias settings still come from the T12 detector. Next step: re-fit and
-  tune the tracker on the dev runs, then test on new seeds (10 to 12).
+* What is left is mostly the tracker: ghosts per frame rise from 1.0-2.1
+  (detector) to 1.9-3.0 (tracker), and it starts 104 to 116 tracks for 30
+  cars, with 55 to 66 identity switches. (A first guess blamed stopped
+  queues at junctions; the T13c diagnosis showed only 28 % of switches
+  happen with the car stopped.) Its noise and bias settings still come from
+  the T12 detector. Next step: re-fit and tune the tracker on the dev runs,
+  then test on new seeds (10 to 12).
 * Three 30 s runs on one map from one pole: this is a simulation result,
   not a real-world performance claim.

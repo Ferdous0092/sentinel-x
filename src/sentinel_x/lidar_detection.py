@@ -1,4 +1,4 @@
-"""Turn a lidar point cloud into car detections (T12).
+"""Turn a lidar point cloud into car detections.
 
 A classic, explainable pipeline with no learning, numpy only:
 
@@ -40,10 +40,10 @@ class LidarDetectorConfig:
     z_max: float = 2.5
     r_min: float = 2.0
     r_max: float = 60.0
-    cell: float = 0.75  # T13b: 0.5 split cars into pieces (chosen on dev runs 1, 4, 5)
-    min_points: int = 3  # T13b (was 5); helps only together with the ground fix
+    cell: float = 0.75  # 0.5 split cars into pieces (chosen on dev runs 1, 4, 5)
+    min_points: int = 3  # was 5; helps only together with the ground fix
     min_length: float = 1.0
-    max_length: float = 14.0  # T13b: buses and trucks are up to ~12 m (was 7.5)
+    max_length: float = 14.0  # buses and trucks are up to ~12 m (was 7.5)
     max_width: float = 3.2
     min_height: float = 0.8  # tallest point of the object above the road
     ground_z: float = 0.0  # road height in the rig frame; all heights are measured from it

@@ -6,11 +6,11 @@
 
 ## Context
 
-The blueprint asks for locked dependencies. The core has one runtime
-dependency (numpy) and two development tools (pytest, ruff). PyTorch and
-TensorRT arrive later and need platform-specific package indexes.
+Results must be reproducible with known package versions. The core has one
+runtime dependency (numpy) and two development tools (pytest, ruff). GPU
+packages need platform-specific builds.
 
-## Decision (proposed)
+## Decision
 
 - `pyproject.toml` keeps minimum versions (`numpy>=1.24`), so the package
   installs on every supported Python.
@@ -18,7 +18,9 @@ TensorRT arrive later and need platform-specific package indexes.
   `environment/constraints-py312.txt`, written by `scripts/freeze_env.py`.
 - Reproduce with `python -m pip install -e ".[dev]" -c environment/constraints-py312.txt`.
 - Re-run `freeze_env.py` and commit the result whenever a dependency changes.
-- Revisit (uv lock file or a conda environment) when the GPU stack arrives.
+- GPU and camera packages are optional extras in `pyproject.toml`
+  (`camera`, `camera-gpu`, `camera-fast`); their tested versions are listed
+  in `environment/README.md`. A lock file (uv) is still an option for later.
 
 ## Consequences
 
