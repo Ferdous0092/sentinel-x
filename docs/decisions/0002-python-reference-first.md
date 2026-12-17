@@ -6,18 +6,17 @@
 
 ## Context
 
-The blueprint's layout uses `src/sentinelx/`. The first commit created
+The first project plan used `src/sentinelx/`. The first commit created
 `src/sentinel_x/` with a tested simulator, a `pyproject.toml` and CI on Linux
 and Windows.
 
 ## Decision
 
 - Keep the package name `sentinel_x` (import) / `sentinel-x` (distribution).
-  The blueprint's folder map applies with that name.
 - Write every estimator first as a readable Python/NumPy reference with tests.
 - Port to C++ (Eigen, CMake, GoogleTest) only after the Python version passes
   its tests. The Python outputs become the C++ golden test vectors.
-- Create a folder from the blueprint's map only when its first real file
+- Create a folder only when its first real file
   arrives. No empty placeholder directories.
 
 ## Consequences

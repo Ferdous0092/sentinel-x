@@ -60,7 +60,7 @@ All three runs stay under 100 ms at the 95th percentile, with disk loading
 included (about 13 frames per second) and without it (about 31-37 frames
 per second).
 
-## What this does NOT show
+## Limits
 
 - **Not hard real-time.** Windows and Python give no deadline guarantee;
   p95 means 5 % of frames were slower than that number, and the maximum was

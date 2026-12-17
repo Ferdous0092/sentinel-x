@@ -1,4 +1,4 @@
-"""Optimal assignment (Hungarian algorithm) for data association (T13).
+"""Optimal assignment (Hungarian algorithm) for data association.
 
 Given a cost matrix C (rows = tracks, columns = detections), find the
 one-to-one pairing with the smallest total cost. Pairs that are not allowed

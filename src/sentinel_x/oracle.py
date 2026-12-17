@@ -1,4 +1,4 @@
-"""Oracle association: the ONE place where ground truth meets the trackers (A1).
+"""Oracle association: the one place where ground truth meets the trackers.
 
 The v0.1 trackers (B1, B3 and their options) are single-target filters per
 car; they need to be told which car an event belongs to. In simulation that

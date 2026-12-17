@@ -21,7 +21,7 @@ Oracle association, synthetic data.
 ## Isolation
 
 Detected: share of the faulty sensor's updates flagged, from 1 s after the
-fault starts to its end. False flags: share of updates of the CORRECT sensors that were
+fault starts to its end. False flags: share of updates of the correct sensors that were
 flagged, over the whole run. Delay: median time from fault start to the first flag.
 Offset: mean estimated offset of the faulty sensor while scored.
 B2 multiplier: how noisy B2 believes the faulty sensor is (1 = datasheet).

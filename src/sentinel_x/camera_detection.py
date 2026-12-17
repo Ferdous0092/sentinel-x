@@ -1,4 +1,4 @@
-"""Find cars in camera images with a pretrained YOLOX model (T14b).
+"""Find cars in camera images with a pretrained YOLOX model.
 
 The model is the official YOLOX ONNX export (Megvii, Apache-2.0), trained on
 COCO real photos. It runs in ONNX Runtime; the same .onnx file can later be
@@ -22,7 +22,7 @@ The core of the project stays numpy-only: ``onnxruntime`` is imported only
 when a ``YoloxDetector`` is created (optional extra ``camera``). OpenCV is
 optional too (extra ``camera-fast``): ``letterbox(..., resize="opencv")``
 uses its resize, which is what the official YOLOX demo uses and is about
-50x faster than the numpy one (v0.3 speed work).
+50x faster than the numpy one.
 """
 
 from __future__ import annotations
@@ -40,7 +40,7 @@ except ImportError:  # pragma: no cover - depends on what is installed
 
 RESIZERS = ("numpy", "opencv")
 
-# ONNX Runtime backends by short name (v0.3 speed work). Each falls back to the
+# ONNX Runtime backends by short name. Each falls back to the
 # next one in its list if it cannot load. TensorRT builds an optimised "engine"
 # for this GPU the first time (can take minutes) and keeps it in
 # results/trt_cache, so later runs start fast; fp16 = half-precision maths.
@@ -241,7 +241,7 @@ def postprocess(
     # score = objectness x class probability, both between 0 and 1, so the
     # score is never above the objectness: a candidate whose objectness is
     # already below the threshold can never pass. Skip those BEFORE decoding
-    # (usually all but a few dozen of the 8400; same result, v0.3 speed work).
+    # (usually all but a few dozen of the 8400; same result).
     raw = np.asarray(raw)
     dec = decode_yolox(raw, size, rows=np.flatnonzero(raw[:, 4] >= score_threshold))
     cls = np.argmax(dec[:, 5:], axis=1)

@@ -12,6 +12,7 @@ then subscribes, so the replay waits until the detector is ready.
 from __future__ import annotations
 
 import time
+from collections import deque
 from dataclasses import replace
 
 import numpy as np
@@ -30,6 +31,8 @@ from sentinel_x.lidar_detection import (
 from sentinel_x_ros.convert import cloud_to_points, from_stamp, timing_summary, xy_to_poses
 from sentinel_x_ros.replay_node import QOS
 
+MAX_TIMINGS = 100_000  # callback times kept for the summary (about 3 h at 10 Hz)
+
 
 class LidarDetector(Node):
     def __init__(self) -> None:
@@ -43,7 +46,7 @@ class LidarDetector(Node):
         self.background = LidarBackground.build(iter(frames), self.config)
         z = self.config.ground_z
         self.get_logger().info(f"background from {len(frames)} frames, road z {z:.2f} m")
-        self.ms: list[float] = []
+        self.ms: deque[float] = deque(maxlen=MAX_TIMINGS)  # bounded for long runs
         self.pub = self.create_publisher(PoseArray, "/detections", QOS)
         self.create_subscription(PointCloud2, "/lidar/points", self.on_cloud, QOS)
 

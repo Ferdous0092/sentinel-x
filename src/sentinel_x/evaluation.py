@@ -6,9 +6,9 @@ Two numbers matter for every filter:
 
 * RMSE of position: how far off the estimate is, in metres.
 * NEES (normalised estimation error squared): e^T P^-1 e, with e the state
-  error. If the filter's covariance P is honest, the mean NEES over many
-  steps is close to the state dimension (4). Much larger means the filter is
-  overconfident, much smaller means it is too cautious.
+  error. If the filter's covariance P matches its real error, the mean
+  NEES over many steps is close to the state dimension (4). Much larger
+  means the filter is overconfident, much smaller means it is too cautious.
 """
 
 from __future__ import annotations

@@ -5,11 +5,11 @@
 The Python version is the reference: easy to read, easy to plot, slow.
 Cars run perception in C++ (or CUDA) because it is fast, has predictable
 timing (no garbage collector pauses) and runs on embedded boards like the
-Jetson. Almost every ADAS/AV job asks for it. v0.3 ports the TRACKER (not
-the plots or scripts) and proves the port is right by comparing it with
-Python on the same inputs.
+Jetson; much production ADAS/AV software is written in it. v0.3 ports the
+tracker (not the plots or scripts) and proves the port is right by comparing
+it with Python on the same inputs.
 
-## The tools, mapped to what you know
+## The tools and their Python counterparts
 
 | C++ | Python equivalent | Job |
 |---|---|---|
@@ -50,33 +50,34 @@ call; only the source holds the code. Python has no such split.
 - `throw std::invalid_argument(...)`: the C++ `raise ValueError(...)`.
 - `namespace sentinel { ... }`: like a Python module name, avoids clashes.
 
-## Your task: write predict()
+## predict()
 
-`cpp/src/ekf.cpp` has `predict()` as a TODO. It is the same two lines as
-the Python version:
+`predict()` in `cpp/src/ekf.cpp` is the same two lines as the Python
+version:
 
     x_pred = F x
     P_pred = F P F^T + Q
 
-Use `transition(dt)` and `process_noise(dt, q)` and return a `Belief`.
-Build and test (in Ubuntu, from the repository root):
+It uses `transition(dt)` and `process_noise(dt, q)` and returns a
+`Belief`. Build and test (Linux or WSL, from the repository root):
 
     cmake -S cpp -B build/cpp -G Ninja -DCMAKE_BUILD_TYPE=Release
     cmake --build build/cpp
     ctest --test-dir build/cpp --output-on-failure
 
-Until you write it, `Predict.MatchesPython` fails (4 of 5 pass). When all 5
-pass, your C++ gives the same numbers as Python to 12 decimal places.
+`Predict.MatchesPython` and the other EKF tests compare with numbers from
+the Python version to 12 decimal places.
 
-## Interview questions
+## Design notes
 
-- Why `const Belief&` and not `Belief`? (No copy; and the caller's belief
-  cannot be changed by accident.)
-- Why fixed-size `Matrix4d` for the state but `MatrixXd` for H and R?
-- Why the Joseph form for P in `update` instead of `(I - K H) P`? (It stays
-  symmetric and positive definite even with rounding errors.)
-- How do you know the port is correct? (Same inputs, same outputs as the
-  tested Python reference, checked in CI.)
+- Functions take `const Belief&`: no copy, and the caller's belief cannot
+  be changed by accident.
+- The state uses fixed-size `Matrix4d`; H and R use `MatrixXd` because a
+  measurement can have 2 or 3 components.
+- `update` uses the Joseph form for P instead of `(I - K H) P`: it stays
+  symmetric and positive definite even with rounding errors.
+- Correctness of the port is checked by comparison with the tested Python
+  reference on the same inputs, in CI.
 
 # Step 2: Hungarian algorithm, multi-target tracker, parity test
 
@@ -109,12 +110,12 @@ Two levels:
    detections, and compares with the tracks the Python tracker wrote. A
    pytest (`tests/test_parity_fixture.py`) checks the Python side still
    gives those tracks, so a change in either language breaks a test.
-2. **On your real CARLA runs:** `export_detections.py` -> `track_detections`
+2. **On recorded CARLA runs:** `export_detections.py` -> `track_detections`
    -> `compare_parity.py`.
 
 ## Things that had to match exactly
 
-- The Hungarian algorithm returns the FIRST best column on ties, in the same
+- The Hungarian algorithm returns the first best column on ties, in the same
   order as the NumPy version. A different but equally good assignment would
   give other track IDs, and parity would fail although both are "correct".
 - Order of operations: matched pairs of the strict round first, then the
@@ -137,7 +138,8 @@ Two levels:
 ## Timing
 
 `track_detections` prints how long the C++ tracker took (I/O excluded),
-`export_detections.py` the same for Python. Expect C++ to be tens of times
-faster. It is a fair comparison of the same algorithm on the same input,
-but on one laptop and without any optimisation work, so quote it as
-"about N times faster in this test", not as a benchmark.
+`export_detections.py` the same for Python. On the dev runs the C++
+tracker was about 130x faster (`docs/results/v03a-cpp-parity.md`). It is a
+fair comparison of the same algorithm on the same input, but on one laptop
+and without any optimisation work, so it is a single measurement, not a
+benchmark.

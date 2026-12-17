@@ -6,7 +6,7 @@
 
 ## Context
 
-The blueprint's measurement contract uses integer nanoseconds
+The measurement contract uses integer nanoseconds
 (`capture_time_ns`, `arrival_time_ns`). The current simulator uses float
 seconds. ROS 2 time is `sec` + `nanosec` integers; CARLA reports float
 seconds. Float64 precision is not the problem (about 2 ps at 10,000 s);

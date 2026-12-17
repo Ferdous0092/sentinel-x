@@ -1,4 +1,4 @@
-"""Plain-text files shared by the Python and the C++ tracker (v0.3a parity test).
+"""Plain-text files shared by the Python and the C++ tracker.
 
 Detections, one line per lidar frame::
 

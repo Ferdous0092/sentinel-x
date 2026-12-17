@@ -22,8 +22,8 @@ Every row below uses the SAME lidar detector (T13b) and the SAME tracker
 
 Rule written down BEFORE running: the row with the highest mean MOTA over
 the dev runs wins; if it is within 0.5 points of a simpler row, the simpler
-one wins. Then the winner and the baseline are run ONCE on fresh test seeds
-(16, 17, 18) with --final.
+one wins. The chosen row ("fused, labels") gives the same tracks as the
+baseline, so no tracking test run was needed.
 
 YOLOX results are cached in results/cache/ (first run of a recording takes
 about 1-2 minutes per run on the CPU).
@@ -47,6 +47,7 @@ from sentinel_x.lidar_detection import (
     estimate_ground_z,
 )
 from sentinel_x.mot import ClearMot, MotConfig, MultiTargetTracker
+from sentinel_x.seeds import check_dev_seed
 
 ROWS = {
     "lidar only": None,
@@ -55,25 +56,21 @@ ROWS = {
     "+ ghost filter": FusionConfig(drop_unconfirmed_m=20.0),
     "+ both": FusionConfig(camera_only=True, drop_unconfirmed_m=20.0),
 }
-SPENT_SEEDS = {2, 3, 7, 8, 9, 10, 11, 12, 13, 14, 15}  # test seeds already used
-FINAL_SEEDS = {16, 17, 18}
 LABELS = ["car", "motorcycle", "bus", "truck"]
 
 p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
 p.add_argument("empty")
 p.add_argument("runs", nargs="+")
 p.add_argument("--model", default="models/yolox_s.onnx")
-p.add_argument("--final", action="store_true", help="the once-only test on seeds 16-18")
 args = p.parse_args()
 
 empty = SensorRun(args.empty)
 runs = [SensorRun(r) for r in args.runs]
 for run in runs:
-    seed = run.meta.get("seed")
-    if seed in SPENT_SEEDS:
-        sys.exit(f"{run.folder}: seed {seed} was already used as a test seed")
-    if (seed in FINAL_SEEDS) != args.final:
-        sys.exit(f"{run.folder}: seed {seed}: use --final exactly for the test seeds 16-18")
+    try:
+        check_dev_seed(run.meta.get("seed"), str(run.folder))
+    except ValueError as err:
+        sys.exit(str(err))
 
 empty_frames = [empty.lidar_points(empty.frame(k)) for k in range(0, len(empty), 2)]
 det_config = replace(LidarDetectorConfig(), ground_z=estimate_ground_z(empty_frames))
@@ -172,5 +169,4 @@ for name, rs in results.items():
     }
     print(f"  {name:16s} {mean['mota']:7.1%} {mean['idf1']:7.1%} {mean['idsw']:6.1f} "
           f"{mean['recall']:7.1%} {mean['ghosts']:7.2f}")  # fmt: skip
-if not args.final:
-    print("\nrule: highest mean MOTA wins; within 0.5 points of a simpler row -> the simpler row")
+print("\nrule: highest mean MOTA wins; within 0.5 points of a simpler row -> the simpler row")

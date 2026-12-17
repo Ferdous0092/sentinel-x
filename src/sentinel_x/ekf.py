@@ -1,7 +1,7 @@
-"""Constant-velocity Extended Kalman Filter and the B1 baseline tracker (T04).
+"""Constant-velocity Extended Kalman Filter and the B1 baseline tracker.
 
-Options added later: C1 timestamp covariance (T06), B2 adaptive noise (T07),
-C5 clock-fault isolation (T10, see :mod:`sentinel_x.fault_isolation`).
+Options added later: C1 timestamp covariance, B2 adaptive noise,
+C5 clock-fault isolation (see :mod:`sentinel_x.fault_isolation`).
 
 The filter keeps a Gaussian belief about one target: a mean ``x`` (4,) =
 [px, py, vx, vy] and a covariance ``P`` (4, 4). Two steps repeat:
@@ -123,7 +123,7 @@ def measurement_jacobian(model: str, x: np.ndarray, sensor_pos: np.ndarray) -> n
 
 
 # ---------------------------------------------------------------------------
-# C1: timestamp uncertainty as measurement noise (T06)
+# C1: timestamp uncertainty as measurement noise
 # ---------------------------------------------------------------------------
 
 
@@ -141,7 +141,7 @@ def timestamp_covariance(H: np.ndarray, x: np.ndarray, timestamp_std_ns: int) ->
     motion only, instead of everywhere (which is what +kappa does).
 
     First order (ignores the uncertainty of v itself). v0.1 has a static ego
-    vehicle; with ego motion and rotation J gains extra terms (T08).
+    vehicle; with ego motion and rotation J gains extra terms.
     """
     if timestamp_std_ns <= 0:
         return np.zeros((H.shape[0], H.shape[0]))
@@ -228,12 +228,12 @@ class B1Tracker:
     ) -> None:
         """
         Args:
-            timestamp_cov: C1 (T06). Widen R by the event's DECLARED timestamp
+            timestamp_cov: C1. Widen R by the event's declared timestamp
                 uncertainty, see :func:`timestamp_covariance`.
             r_scale: Baseline "+kappa": multiply every R by a constant. The
                 usual engineering fix ("just inflate the noise"), which C1
                 must beat to be worth anything.
-            adaptive_r: Baseline B2 (T07). Learn a noise multiplier per sensor
+            adaptive_r: Baseline B2. Learn a noise multiplier per sensor
                 from its innovations, see :meth:`_adapt`.
             adapt_rate: How fast B2 follows changes (0..1, per update).
             adapt_sensor_noise_only: Audit A8. If False (v0.1 default), B2's
@@ -243,7 +243,7 @@ class B1Tracker:
                 unscaled: R = k R_sensor + R_timing. Then "the sensor got
                 noisier" and "its time stamp is uncertain" stay two separate
                 numbers.
-            isolate_timing: C5 (T10). Estimate each sensor's clock offset
+            isolate_timing: C5. Estimate each sensor's clock offset
                 from its innovations (:class:`ClockIsolator`). Once a sensor
                 is flagged, its measurements are shifted back by the
                 estimated offset before the update, and B2 only sees what is

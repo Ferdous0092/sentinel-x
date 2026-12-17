@@ -1,8 +1,9 @@
-"""SENTINEL-X: timing-aware multi-sensor tracking.
+"""SENTINEL-X: camera-lidar-radar fusion and multi-object tracking.
 
-v0.1 is a pure-Python core: a simulator that produces noisy, delayed and
-mis-timestamped sensor data (``sentinel_x.sim``), and the motion and
-measurement models shared by the simulator and the filters.
+The core is pure Python with NumPy: a simulator for delayed and
+mis-timestamped sensor data (``sentinel_x.sim``), EKF trackers and timing
+methods (``ekf``, ``fixed_lag``, ``fault_isolation``), detectors for CARLA
+lidar, camera and radar data, and the multi-target tracker (``mot``).
 """
 
-__version__ = "1.0.0"
+__version__ = "1.0.1"

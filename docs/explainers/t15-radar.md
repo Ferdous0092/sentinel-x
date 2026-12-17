@@ -18,7 +18,7 @@ move it into the rig frame with the radar's pose (`to_rig`).
 About 280 returns per frame came back even with zero cars: the road surface,
 kerbs, buildings and trees. Positions alone cannot tell a car from the road.
 
-## The trick: the pole does not move
+## Key idea: the pole does not move
 
 The radar is fixed. Everything static (road, buildings, parked cars) has a
 radial velocity of exactly **0**. A moving car has a non-zero radial
@@ -28,7 +28,7 @@ So the detector is four steps (`sentinel_x.radar_detection.detect_moving`):
 
 1. keep returns with `|v| >= 0.5 m/s`,
 2. keep returns within 60 m and at least 0.2 m above the road,
-3. group returns that are within 2.5 m of each other AND whose speeds differ
+3. group returns that are within 2.5 m of each other and whose speeds differ
    by at most 1.5 m/s (single-linkage clustering: A-B close and B-C close
    puts A, B, C in one group, even if A and C are far apart),
 4. one detection per group: mean x, y, median speed, number of returns.
@@ -60,7 +60,8 @@ rate of the matched car and prints which one fits. T15b uses that sign.
   road. The lidar still sees them, so the radar is a helper, not a
   replacement.
 - **Near cars under the beam**: the beam starts 4 m up and points 5 deg
-  down with 10 deg height, so the closest few metres are partly missed.
+  down with 10 deg height; its lower edge reaches roof height (1.5 m) only
+  at about 14 m, so closer cars are mostly missed.
 - **Cars crossing at right angles**: zero radial velocity, see above.
 - **Only the front 60 deg** is covered (one radar).
 
@@ -75,15 +76,15 @@ rate of the matched car and prints which one fits. T15b uses that sign.
 3. Prints recall per distance band, precision, position error along and
    across the line of sight, the velocity sign and the range-rate error.
 
-## Interview questions you should be able to answer
+## Notes
 
-- Why does a static sensor make Doppler filtering so easy? (Static world =
-  zero radial velocity.) What changes on a moving car? (You must subtract
-  the ego motion first: the static world then has v = -ego speed projected
-  on each ray.)
-- Why can't radar alone track a stopped car here?
-- What does the radar measure that the lidar cannot? (Speed along the line
-  of sight, in one frame, without differencing positions.)
+- A static sensor makes Doppler filtering easy because the whole static
+  world has zero radial velocity. On a moving car the ego motion must be
+  subtracted first: the static world then shows the ego velocity projected
+  on each ray.
+- Stopped cars have zero Doppler, so the radar alone cannot track them here.
+- The radar measures speed along the line of sight in a single frame,
+  without differencing positions; the lidar cannot.
 
 # T15b: using the radar speed in the tracker
 
@@ -110,14 +111,14 @@ numeric steps (finite differences), the standard way to catch a wrong sign.
 
 ## What one radar update can and cannot do
 
-It measures only the speed ALONG the line of sight. After a radar update
+It measures only the speed along the line of sight. After a radar update
 the tracker knows that component well, but the sideways speed still comes
 from the lidar positions. For cars driving towards or away from the pole
 (most cars in front of it) that is the main component.
 
 ## Pairing radar detections with tracks
 
-A detection must fit a track in position AND speed: one 3-D Mahalanobis
+A detection must fit a track in position and speed: one 3-D Mahalanobis
 distance with position noise 1.2 m along / 1.5 m across the line of sight
 (the T15a errors; detections are first moved 1.3 m outwards to correct the
 bias) and speed noise 0.35 m/s. Gate: chi-square, 3 degrees of freedom,
@@ -132,9 +133,9 @@ written in the script before any run: the radar is used only if it lowers
 the mean dev velocity error without lowering mean dev MOTA by more than 0.5
 points; then the test seeds 16-18 are scored once.
 
-## Interview questions
+## Notes
 
-- Why is the radar update non-linear, and what is the Jacobian here?
-- Why not use the radar position too? (Its noise is 3-5 times the lidar's;
-  it would pull tracks towards the near face of the car.)
-- What can range rate not tell you? (The sideways speed.)
+- Radar positions are not used in the update: their noise is 3 to 5 times
+  the lidar's, and they would pull tracks towards the near face of the car.
+- Range rate says nothing about the sideways speed; that still comes from
+  the lidar positions.

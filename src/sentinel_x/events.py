@@ -156,7 +156,7 @@ def from_simulation(
 ) -> tuple[list[MeasurementEvent], dict[tuple[str, int], TruthRecord]]:
     """Convert a :class:`~sentinel_x.sim.SimulationResult` to events + truth.
 
-    This is the ONE place where the simulator's float seconds become integer
+    This is the one place where the simulator's float seconds become integer
     nanoseconds and where truth is split off (ADR-0003, ADR-0004).
 
     Returns the events in arrival order, and the truth records keyed by

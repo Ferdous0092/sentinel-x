@@ -2,7 +2,7 @@
 
 ## Why this comes before any detector
 
-A camera detector gives rectangles in PIXELS. The tracker works in METRES
+A camera detector gives rectangles in pixels. The tracker works in metres
 in the rig frame. To compare the two (score the detector against the
 truth, or match a camera detection with a lidar detection) we must be
 able to move between them. If that step is wrong, every later number is
@@ -23,7 +23,7 @@ wrong, and no detector can fix it.
        u = cx + f * y / x        v = cy - f * z / x
 
    f is the focal length in pixels and (cx, cy) the image centre. The
-   minus sign is there because image rows count DOWNWARDS. With a 90 deg
+   minus sign is there because image rows count downwards. With a 90 deg
    field of view and 960 px width, f = 960 / (2 tan 45 deg) = 480 px.
    These numbers are the matrix K saved in meta.json.
 
@@ -38,7 +38,7 @@ the image the rectangle is clipped to the border.
 ## How we check it (examples/view_camera_projection.py)
 
 * Picture: yellow rectangles must sit on the cars in the image.
-* Number: an image of the EMPTY street from the same camera is compared
+* Number: an image of the empty street from the same camera is compared
   pixel by pixel. Changed pixels are cars (and shadows). Inside a correct
   rectangle most pixels changed; in a same-size rectangle beside it few
   did.

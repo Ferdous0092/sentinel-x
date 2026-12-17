@@ -13,6 +13,7 @@ gives the same tracks as the offline Python pipeline.
 from __future__ import annotations
 
 import time
+from collections import deque
 
 import rclpy
 from geometry_msgs.msg import PoseArray
@@ -24,14 +25,17 @@ from sentinel_x.parity import track_line
 from sentinel_x_ros.convert import from_stamp, poses_to_xy, timing_summary, tracks_to_markers
 from sentinel_x_ros.replay_node import QOS
 
+MAX_TIMINGS = 100_000  # callback times kept for the summary (about 3 h at 10 Hz)
+
 
 class Tracker(Node):
     def __init__(self) -> None:
         super().__init__("tracker")
         path = self.declare_parameter("tracks_file", "").value
         self.out = open(path, "w", encoding="utf-8") if path else None  # noqa: SIM115
-        self.tracker = MultiTargetTracker(MotConfig())
-        self.ms: list[float] = []
+        # no per-track history or deleted tracks: memory stays bounded in a live node
+        self.tracker = MultiTargetTracker(MotConfig(), keep_history=False, keep_finished=False)
+        self.ms: deque[float] = deque(maxlen=MAX_TIMINGS)  # bounded for long runs
         self.pub = self.create_publisher(MarkerArray, "/tracks", QOS)
         self.create_subscription(PoseArray, "/detections", self.on_detections, QOS)
 

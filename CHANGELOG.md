@@ -1,5 +1,30 @@
 # Changelog
 
+## v1.0.1 (2026-12-17)
+
+Documentation review; no change to any result.
+
+- Corrected statements in the README and the technical report: parity is to
+  about 1e-14 m (not bit-level); 686 of 687 camera boxes match after the
+  speed work; clock-fault false flags are 0.7 % when the camera is also
+  noisy, with the threshold set on the same seeds; dev scores were
+  optimistic for the lidar detector, not for the camera and radar. The
+  README now says that MOTA counts every car within 60 m, also hidden ones,
+  and how to download the YOLOX-S model.
+- Explainers rewritten as design notes; corrected the identity-switch
+  description (a car that reappears on a new track counts as an IDSW) and
+  the `report_misses` description.
+- Updated `docs/roadmap.md`, `docs/requirements.md`, `docs/audit-plan.md`
+  (status per item), `environment/README.md` and `THIRD_PARTY_NOTICES.md`.
+  ADR-0005 accepted with the final names; new ADRs 0008 to 0011 (camera
+  detector, tracker and test protocol, ROS 2 Lyrical in Docker, C++ parity).
+- `sentinel_x.seeds`: one list of dev seeds and used test seeds, used by the
+  example scripts. `fuse_detections.py` loses its unused `--final` flag.
+- `MultiTargetTracker(keep_history=..., keep_finished=...)`; the ROS 2
+  tracker node turns both off and keeps at most 100,000 callback times, so
+  memory stays bounded in long runs. Tracking output is unchanged (tested).
+- Version 1.0.1 (Python package, ROS 2 package, C++ project).
+
 ## v1.0.0 (2026-12-17)
 
 First complete version: no new algorithms, presentation only.

@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "sentinel-x"
-version = "1.0.0"
-description = "Timing-aware multi-sensor tracking: OOSM handling and timing-fault isolation for automated driving."
+version = "1.0.1"
+description = "Real-time camera-LiDAR-radar fusion and multi-object tracking for autonomous driving (CARLA simulation)."
 readme = "README.md"
 requires-python = ">=3.10"
 authors = [{ name = "Soaib Ferdous" }]

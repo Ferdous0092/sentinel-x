@@ -1,4 +1,4 @@
-"""Replay a CARLA recording through the project's sensor models (T08).
+"""Replay a CARLA recording through the project's sensor models.
 
 ``scripts/carla_record.py`` (run with the CARLA venv) records how real
 autopilot traffic moved: positions and velocities every 20 ms. This module

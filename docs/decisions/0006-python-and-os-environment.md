@@ -1,6 +1,7 @@
 # ADR-0006: Python 3.12 on Windows for the core, CARLA pinned to 0.9.16
 
-- Status: Accepted (T01 preflight, 2026-12-15)
+- Status: Accepted (T01 preflight, 2026-12-15); point 4 (ROS 2 Jazzy)
+  superseded by ADR-0010
 - Date: 2026-12-14
 - Task: T01
 
@@ -18,7 +19,7 @@
 - Blackwell GPUs (RTX 50) need NVIDIA driver R570+ and CUDA 12.8+.
 - CI already tests the core on Windows with Python 3.12.
 
-## Decision (proposed)
+## Decision
 
 1. Python 3.12, 64-bit, one venv in `.venv/` at the repository root.
 2. Windows-native development for the research core and the CARLA client.
@@ -29,7 +30,8 @@
 
 ## Consequences
 
-One interpreter serves the core, the CARLA client and ROS 2 Jazzy. The UE4
+Python 3.12 serves the core and the CARLA client (in its own venv); ROS 2
+runs in Docker instead (ADR-0010). The UE4
 CARLA line will be deprecated, which is accepted for this project's
 lifetime. If the preflight shows a driver older than R570, update it (NVIDIA
 App or nvidia.com) before any GPU task.

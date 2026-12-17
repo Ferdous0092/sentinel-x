@@ -1,4 +1,4 @@
-"""Read a CARLA sensor recording and bring it into the rig frame (T11).
+"""Read a CARLA sensor recording and bring it into the rig frame.
 
 ``scripts/carla_record_sensors.py`` (CARLA venv) stores raw sensor data in
 each sensor's own frame. This module is the one place that converts it, so
@@ -36,7 +36,7 @@ class SensorFrame:
     lidar: np.ndarray  # (N, 4) x, y, z, intensity in the lidar frame
     radar: np.ndarray  # (M, 4) depth, azimuth, altitude, velocity (m, rad, rad, m/s)
     camera_path: Path | None  # front camera PNG for this tick, if one was saved
-    camera_paths: dict[str, Path] = field(default_factory=dict)  # every camera's PNG (T14)
+    camera_paths: dict[str, Path] = field(default_factory=dict)  # every camera's PNG
 
 
 @dataclass(frozen=True)
@@ -109,7 +109,7 @@ class SensorRun:
         return to_rig(frame.lidar[:, :3], self.sensor_to_world("lidar"), self.rig_location)
 
     def camera(self, name: str = "camera") -> Camera:
-        """The pinhole camera model of one camera of this recording (T14)."""
+        """The pinhole camera model of one camera of this recording."""
         intr = self.meta["camera_intrinsics"]
         return Camera(
             np.asarray(intr["K"], dtype=float),
@@ -183,7 +183,7 @@ def from_rig(
 
 @dataclass(frozen=True)
 class Camera:
-    """Pinhole camera (T14): rig-frame points -> pixel coordinates.
+    """Pinhole camera: rig-frame points -> pixel coordinates.
 
     CARLA's camera frame is x forward (depth), y right, z up. The image has
     u to the right and v DOWN, so u = cx + f * y / x and v = cy - f * z / x.

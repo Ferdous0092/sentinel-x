@@ -23,7 +23,8 @@ velocity RMSE is lower than the baseline AND its mean dev MOTA is at most
 0.5 points lower. Of the passing rows the lower velocity RMSE wins; if the
 two are within 5 % of each other the 10 Hz row wins (less work). If no row
 passes, the radar update stays off. Then the winner and the baseline are
-run ONCE on the fresh test seeds 16, 17, 18 with --final.
+run once on the fresh test seeds 16, 17, 18 with --final (done; re-running
+--final reproduces the published test table, it selects nothing).
 """
 
 import argparse
@@ -42,10 +43,10 @@ from sentinel_x.lidar_detection import (
 from sentinel_x.mot import ClearMot, MotConfig, MultiTargetTracker
 from sentinel_x.radar_detection import RadarDetectorConfig, detect_moving
 from sentinel_x.radar_tracking import radar_update
+from sentinel_x.seeds import USED_TEST_SEEDS
 
 ROWS = {"lidar only": None, "+ radar 10 Hz": 2, "+ radar 20 Hz": 1}  # radar every n ticks
-SPENT_SEEDS = {2, 3, 7, 8, 9, 10, 11, 12, 13, 14, 15}
-FINAL_SEEDS = {16, 17, 18}
+FINAL_SEEDS = {16, 17, 18}  # the T15b test set
 
 p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
 p.add_argument("empty")
@@ -57,7 +58,7 @@ empty = SensorRun(args.empty)
 runs = [SensorRun(r) for r in args.runs]
 for run in runs:
     seed = run.meta.get("seed")
-    if seed in SPENT_SEEDS:
+    if seed in USED_TEST_SEEDS and seed not in FINAL_SEEDS:
         sys.exit(f"{run.folder}: seed {seed} was already used as a test seed")
     if (seed in FINAL_SEEDS) != args.final:
         sys.exit(f"{run.folder}: seed {seed}: use --final exactly for the test seeds 16-18")

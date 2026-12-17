@@ -193,3 +193,21 @@ def test_report_misses_hides_coasting_tracks_but_keeps_them():
     assert ids[19] == [1] and ids[20] == [1]  # 0 and 1 misses: still reported
     assert ids[21] == [] and ids[24] == []  # coasting longer: hidden
     assert ids[25] == [1]  # found again, same identity
+
+
+def test_memory_options_do_not_change_tracking():
+    rng = np.random.default_rng(3)
+    frames = [
+        np.array([[10.0 + 0.8 * k, 5.0], [20.0, -4.0 + 0.5 * k]]) + rng.normal(0, 0.1, (2, 2))
+        for k in range(40)
+    ]
+    full = MultiTargetTracker()
+    lean = MultiTargetTracker(keep_history=False, keep_finished=False)
+    for k, dets in enumerate(frames):
+        a = full.step(0.1 * k, dets[: 1 if 15 <= k < 35 else 2])
+        b = lean.step(0.1 * k, dets[: 1 if 15 <= k < 35 else 2])
+        assert [t.track_id for t in a] == [t.track_id for t in b]
+        for ta, tb in zip(a, b, strict=True):
+            np.testing.assert_array_equal(ta.x, tb.x)
+    assert all(not t.history for t in lean.tracks)
+    assert not lean.finished and full.finished

@@ -1,7 +1,7 @@
 # Explainer: making the pipeline real-time (v0.3b)
 
-Results: `docs/results/v03b-speed.md`. This page explains the ideas so you
-can defend them.
+Results: `docs/results/v03b-speed.md`. This page explains the ideas behind
+them.
 
 ## 1. Measure first
 
@@ -11,7 +11,7 @@ per frame, and 76 % of it was YOLOX **pre-processing and the network**,
 not the tracker. Without measuring, the natural guess ("the tracker is
 slow, port it to C++") would have saved 8 ms out of 402.
 
-Why mean, median AND p95: the mean can hide a few very slow frames. The
+Why mean, median and p95: the mean can hide a few very slow frames. The
 95th percentile (p95) is the time that 95 % of frames beat; a real-time
 check uses it, not the mean. Five warm-up frames are not timed, because
 the first GPU calls include one-off setup (memory allocation, engine
@@ -47,7 +47,7 @@ the channel swap and an extra copy of the full image disappear.
 YOLOX outputs 8400 candidate boxes. score = objectness x class probability,
 and both are between 0 and 1, so the score can never be higher than the
 objectness. A candidate with objectness below the threshold (0.3) can
-therefore be dropped BEFORE decoding. Usually only a few dozen of the 8400
+therefore be dropped before decoding. Usually only a few dozen of the 8400
 are left. The answer is mathematically the same, and a unit test checks it
 against the old code on random inputs.
 
@@ -72,13 +72,13 @@ Faster is worthless if the detector now sees different cars. fp16 has about
 change slightly. `examples/compare_detectors.py` runs both setups on the
 same 200 images and pairs the boxes with the Hungarian algorithm. 686 of
 687 boxes pair up with IoU 0.998; the only differences are boxes exactly at
-the 0.3 threshold. This check is what makes the speed claim honest.
+the 0.3 threshold. Without this check the speed numbers would mean little.
 
-## 7. What "real-time" means here (interview answer)
+## 7. What "real-time" means here
 
-"The pipeline processes 10 Hz recorded sensor data in 77 ms per frame on
+The pipeline processes 10 Hz recorded sensor data in 77 ms per frame on
 average, p95 under 86 ms, on a laptop RTX 5060, about 31 ms without disk
-decoding." It is NOT hard real-time: Windows and Python give no guarantee
+decoding. It is not hard real-time: Windows and Python give no guarantee
 that every frame meets a deadline, and the live sensor path was not
 measured. Hard real-time needs a real-time OS, bounded worst-case times and
 no garbage-collected language in the loop, which is what the C++ / ROS 2 /

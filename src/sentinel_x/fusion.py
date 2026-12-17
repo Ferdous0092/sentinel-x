@@ -1,4 +1,4 @@
-"""Camera-lidar fusion at the detection level (T14c).
+"""Camera-lidar fusion at the detection level.
 
 Each lidar frame (10 Hz) comes with four camera images taken at the same
 tick. Fusion happens BEFORE the tracker ("late fusion of detections"):
@@ -14,7 +14,7 @@ tick. Fusion happens BEFORE the tracker ("late fusion of detections"):
    * ``lidar``: no camera match. Either the camera missed it, or it is a
      lidar ghost. Optional ``drop_unconfirmed_m``: drop such detections when
      they are closer than this, because there the camera almost never misses
-     a visible car (T14b: 93-99 % recall within 15 m).
+     a visible car (93-99 % recall within 15 m on the camera test runs).
    * ``camera``: optional (``camera_only``). A YOLOX box with no lidar
      partner, e.g. a far car with too few lidar points. Its position comes
      from the camera alone: the bottom centre of the box is assumed to touch
@@ -44,7 +44,7 @@ from sentinel_x.lidar_detection import LidarDetection
 
 @dataclass(frozen=True)
 class FusionConfig:
-    iou_min: float = 0.3  # T14b truth boxes are loose; lidar boxes are looser still
+    iou_min: float = 0.3  # projected truth boxes are loose; lidar boxes are looser still
     camera_only: bool = False  # add camera boxes that no lidar detection explains
     camera_only_max_m: float = 60.0
     camera_radial_std_base: float = 0.5  # radial std = base + d^2 / per_m2  (m)

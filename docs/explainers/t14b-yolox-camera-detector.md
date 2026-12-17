@@ -30,7 +30,7 @@
    car, so there are many overlapping boxes. Keep the best one, delete
    every box overlapping it by IoU > 0.45, repeat. We do this across
    classes, so a car that the network half-thinks is a truck still gives
-   ONE detection.
+   one detection.
 6. **Scale back** by 1 / 0.667 to original pixels.
 
 **IoU** (intersection over union) = overlap area / combined area of two
@@ -56,7 +56,7 @@ rectangles: 1 = identical, 0 = no overlap.
   "false" detection that also appears in the empty-street image is
   reported separately as a parked car, not as an error.
 
-## Limits (say these in an interview)
+## Limits
 
 * COCO weights on synthetic images: a domain gap. Fine-tuning on CARLA
   images (we can make labels automatically from the projected boxes) is

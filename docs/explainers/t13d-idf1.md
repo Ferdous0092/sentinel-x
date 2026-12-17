@@ -18,7 +18,7 @@ worse. MOTA cannot see that difference. IDF1 can.
 
 1. For every pair (true car, track), count the frames in which they are
    within 2 m of each other.
-2. Give every true car AT MOST ONE track for the whole run, and every
+2. Give every true car at most one track for the whole run, and every
    track at most one car, choosing the pairing with the most frames
    together. This is the same Hungarian method the tracker uses, just
    once for the whole run instead of once per frame.
@@ -26,7 +26,7 @@ worse. MOTA cannot see that difference. IDF1 can.
    covered by a "second" track do not count: that track is not its ID.
 4. IDF1 = 2 IDTP / (true car-frames + track-frames).
 
-Two parts you can read on their own:
+IDF1 splits into two parts:
 
 * ID recall IDR = IDTP / true car-frames: how much of each car's time was
   spent on its own main track (misses also lower it).
@@ -49,7 +49,7 @@ One car for 10 frames, track 7 for the first 5, track 8 for the last 5:
 T13c raised MOTA by 4 points on 6 of 6 test runs, but IDSW went up on
 4 of 6. There are two possible readings:
 
-* T13c makes more SHORT detours (a car briefly jumps to a neighbour's
+* T13c makes more short detours (a car briefly jumps to a neighbour's
   track and back). Then IDSW goes up but IDF1 stays similar or improves,
   because each car still spends most of its time on one track.
 * T13c really breaks identities more. Then IDF1 goes down.
@@ -66,10 +66,3 @@ step: no setting is chosen, so it may run on the test runs.
 * HOTA (Luiten et al., 2021) is a newer metric that balances detection
   and identity more evenly. IDF1 is simpler and widely reported, so we
   start with it.
-
-## How to defend it in an interview
-
-"MOTA is dominated by detection errors and counts an identity switch only
-once. IDF1 finds the best one-to-one pairing of true objects and tracks
-over the whole sequence and measures the share of frames on that pairing,
-so it rewards keeping the same ID for a long time."

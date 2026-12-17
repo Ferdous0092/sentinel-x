@@ -1,30 +1,34 @@
-# ADR-0005: One registry for contributions and hypotheses
+# ADR-0005: One registry for the timing methods
 
-- Status: Proposed (owner decides)
+- Status: Accepted (2026-12-17)
 - Date: 2026-12-14
 - Task: T00
 
 ## Context
 
-The blueprint defines C1–C5 (C5 = compound-fault benchmark). The README of
-the first commit used "C5" for isolating clock faults from noise degradation,
-an idea from the 14 December gap analysis that the blueprint does not
-mention. Two meanings for one ID will confuse readers, reviewers and a thesis
-supervisor.
+The first plan listed five candidate contributions C1 to C5 with
+hypotheses H1 to H5, where C5 meant a compound-fault benchmark. During
+T10 the name C5 was used for the clock-fault isolation method instead, and
+the README, results and code use it that way. Two meanings for one name
+confuse readers.
 
-## Decision (proposed)
+## Decision
 
-Keep the blueprint's IDs. Add the isolation idea as hypothesis H5 under C5.
+The names in the code and the README are the registry:
 
-| ID | Candidate contribution | Hypothesis |
-|----|------------------------|------------|
-| C1 | Timing-uncertainty-aware tracking | H1: better calibration (NEES/NIS) under timestamp jitter than B3 and B3+κ |
-| C2 | Calibrated sensor-quality adaptation | H2: better held-out NLL than innovation-adaptive R |
-| C3 | Integrity and warning evaluation | H3: fewer missed/late warnings at a matched false-warning rate |
-| C4 | Measured computational timing | H4: overhead within a P95 budget set from a pilot |
-| C5 | Compound-fault benchmark | H5: a clock fault can be told apart online from noise degradation, because its residual grows with target velocity and noise does not |
+| Name | Meaning | Where |
+|------|---------|-------|
+| B1 | EKF, arrival order, late measurements dropped | `ekf.B1Tracker` |
+| B3 | B1 behind a fixed-lag reorder buffer | `fixed_lag.FixedLagTracker` |
+| B2 | Innovation-adaptive measurement noise | `B1Tracker(adaptive_r=True)` |
+| C1 | Timestamp uncertainty added to the measurement covariance | `ekf.timestamp_covariance` |
+| C5 | Clock-fault isolation; hypothesis H5: a clock fault can be told apart online from noise degradation, because its residual grows with target velocity | `fault_isolation` |
+
+C2 (likelihood-fitted noise prior), C3 (integrity and warning evaluation)
+and C4 (measured computational timing as a contribution) are not part of
+v1.0. They stay in `roadmap.md` under Later.
 
 ## Consequences
 
-README, plots and later the thesis use these IDs only. Novelty is claimed for
-the evaluated scope, not as a world-first algorithm.
+README, results and code use these names only. No novelty is claimed for
+any of them: each builds on cited published work.

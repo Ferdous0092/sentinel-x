@@ -6,7 +6,7 @@
 
 ## Context
 
-Blueprint p. 6 and p. 9: ground-truth IDs, true capture times and injected
+Requirement: ground-truth IDs, true capture times and injected
 fault parameters stay private to the evaluator. In the first commit, the
 simulator's `Measurement` carries `true_time`, `true_clock_offset`,
 `true_noise_scale` and `target_id` in the same object as `z`. Isolation

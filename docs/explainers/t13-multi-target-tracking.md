@@ -40,9 +40,8 @@ are below 9.21. So a pair with d^2 > 9.21 is called impossible and is
 **gated out** (`MotConfig.gate`). A genuine pair is wrongly rejected only
 1 % of the time.
 
-Interview line: *"I gate with the Mahalanobis distance against a
-chi-square threshold, so the gate automatically widens for uncertain tracks
-and narrows for well-known ones."*
+Because S contains the track's own covariance, the gate widens
+automatically for uncertain tracks and narrows for well-known ones.
 
 ## 4. Who gets which detection? The Hungarian algorithm
 
@@ -77,8 +76,11 @@ maximises the number of allowed pairs and then minimises their cost.
   tracks are reported. A single false detection rarely appears 3 times in
   the same place, so this suppresses ghosts (`test_clutter_alone_...`).
 * **Death.** A tentative track dies after 2 misses. A confirmed track
-  **coasts** (keeps predicting) for up to 5 missed frames, 0.5 s, which
-  bridges short occlusions, and is then deleted.
+  **coasts** (keeps predicting) for up to `max_misses` missed frames, which
+  bridges short occlusions, and is then deleted. The first version used
+  5 frames (0.5 s); the tuned version uses 15 frames (1.5 s) and reports
+  only tracks that were detected in the current or the previous frame
+  (`t13c-track-management.md`).
 
 This is the standard "M-of-N" logic in simplified form. Trade-off: higher
 confirmation → fewer ghosts but later reporting; longer coasting → fewer
@@ -97,9 +99,8 @@ frame and rotated to x/y:
 
 and the bias is corrected by moving the detection 0.4 m outwards:
 `z + 0.4 u`. (Test: `test_measurement_noise_is_wider_along_the_line_of_sight`.)
-Honest caveat: 0.4 m and the sigmas come from the same recording that is
-then scored, so this is calibration on the test data (audit item A10/A3:
-calibrate on one recording, score on another).
+The 0.4 m and the standard deviations were measured on dev run 1 (T12).
+No test run was used for this calibration.
 
 ## 7. Scoring: CLEAR MOT (`ClearMot`)
 
@@ -118,24 +119,16 @@ tracking performance: the CLEAR MOT metrics", EURASIP J. Image and Video
 Processing, 2008, doi:10.1155/2008/246309. Hungarian method:
 H. W. Kuhn, Naval Research Logistics Quarterly, 1955; J. Munkres, J. SIAM, 1957.
 
-The example also scores the detector alone (no identities, no coasting), so
-you can see what tracking adds: recall should go **up** (coasting fills
+The example also scores the detector alone (no identities, no coasting), to
+show what tracking adds: recall should go **up** (coasting fills
 missed frames), ghosts **down** (confirmation), at the price of a short delay
 before a new car is reported.
 
-## 8. What this does not do yet
+## 8. Limits
 
-* Only lidar; camera and radar come in T14–T16.
-* No explicit occlusion reasoning: a car hidden for more than 0.5 s gets a
-  new track number when it reappears (counted as fragmentation, not IDSW).
+* Lidar only. The camera (T14) and the radar (T15) were added later.
+* No explicit occlusion reasoning: a car hidden for longer than the
+  coasting time gets a new track number when it reappears. `ClearMot`
+  remembers the car's previous track across the gap, so this counts as an
+  identity switch.
 * Constant-velocity model; turning cars rely on process noise q = 1.0.
-* One recording, 30 s: numbers are preliminary (audit A10).
-
-## Check yourself
-
-1. Why does the gate get wider for a track that was not updated for 0.4 s?
-2. What does d² = 9.21 mean in words?
-3. Give a 2×2 cost matrix where greedy matching is wrong.
-4. Why do we need tentative tracks at all?
-5. Why is lidar noise larger radially than sideways?
-6. MOTA is 70 %. Name three different things that could make it lower.
